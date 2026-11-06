@@ -28,6 +28,9 @@ if ! nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap --forma
   exit 0
 fi
 
+echo "--- disk ---"
+df -h / | tail -1
+
 echo "--- docker ---"
 docker version --format 'server {{.Server.Version}}' || { echo "VERDICT no-docker"; echo "=== gpu trial end ==="; exit 0; }
 nvidia-smi >/dev/null 2>&1 || true
@@ -70,10 +73,10 @@ for entry in "${IMAGES[@]}"; do
   tag=${rest##*:}
   ref="$REGISTRY/$image:$tag"
   start=$(date +%s)
-  if docker pull "$ref" >/dev/null 2>&1; then
+  if docker pull "$ref" >/dev/null 2>/tmp/pull.err; then
     echo "pull $model ok $(( $(date +%s) - start ))s"
   else
-    echo "pull $model FAILED"
+    echo "pull $model FAILED: $(tail -2 /tmp/pull.err | tr '\n' ' ' | cut -c1-160)"
   fi
 done
 

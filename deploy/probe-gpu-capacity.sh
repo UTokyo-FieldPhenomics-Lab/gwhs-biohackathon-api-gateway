@@ -50,6 +50,9 @@ LOG=${LOG:-$HOME/.local/state/gwhs/gpu-capacity.log}
 STATE_DIR=${STATE_DIR:-$HOME/.local/state/gwhs}
 TRIAL_MARKER="$STATE_DIR/g7e-trial-done"
 TRIAL_MAX_MINUTES=${TRIAL_MAX_MINUTES:-60}
+# Six images unpack to about 165 GB and the trial AMI's own root is 75 GB, which is why the first
+# trial pulled one image and failed on the second. The trial volume is sized for all six plus room.
+TRIAL_ROOT_GB=${TRIAL_ROOT_GB:-250}
 COOLDOWN_SECONDS=${COOLDOWN_SECONDS:-3600}
 LAST_HIT="$STATE_DIR/gpu-last-hit"
 PROBE_UNTIL=${PROBE_UNTIL:-2026-11-13}
@@ -129,6 +132,7 @@ for type in "${TYPES[@]}"; do
         --image-id "$TRIAL_AMI" --instance-type "$type" --subnet-id "$subnet" \
         --security-group-ids "$SECURITY_GROUP" --iam-instance-profile "Name=$PROFILE" \
         --count 1 --user-data "file://$ud" \
+        --block-device-mappings "[{\"DeviceName\":\"/dev/sda1\",\"Ebs\":{\"VolumeSize\":$TRIAL_ROOT_GB,\"VolumeType\":\"gp3\",\"DeleteOnTermination\":true}}]" \
         --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=g7e-trial},{Key=purpose,Value=first-g7e-trial}]" \
         --query 'Instances[0].InstanceId' --output text 2>&1)
       rm -f "$ud"

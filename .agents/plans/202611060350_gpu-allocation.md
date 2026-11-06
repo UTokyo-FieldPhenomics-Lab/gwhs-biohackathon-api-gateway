@@ -115,8 +115,9 @@ availability *density* rather than of two arbitrary moments.
 Every launch it makes is a probe and is terminated within seconds — except the first `g7e.*`, which is
 held for **at most 60 minutes** and then destroyed whatever the trial reached. On that one instance the
 user-data runs the real deployment: the trial image (a Blackwell-capable Deep Learning base image, not
-the pool's Debian one whose driver predates the card), ECR login through the instance profile, pull of
-the six images ECR carries, all six containers on one card, and one timed call per model. The report
+the pool's Debian one whose driver predates the card), a **250 GB root volume** — six images unpack to
+165 GB and the image's own default is 75 — ECR login through the instance profile, pull of the six
+images ECR carries, all six containers on one card, and one timed call per model. The report
 goes to the serial console and is saved to `~/.local/state/gwhs/g7e-trial-<timestamp>.log`; the
 availability log is `~/.local/state/gwhs/gpu-capacity.log`. The trial happens once — a marker file
 keeps later g7e sightings as plain probes.

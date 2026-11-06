@@ -88,6 +88,21 @@ or a pull failure, the next step is a decision, not another hour.
 The ids a trial cannot cover — `sprout`, both `yolo26` ids (no ECR image) and the two not planned for
 the rented card — are listed in the report as not tried.
 
+## The first trial, 2026-11-06 11:20 JST
+
+`g7e.4xlarge` in `eu-central-1a` accepted, and the trial ran and was destroyed twelve minutes later.
+What it proved:
+
+- **The card and the driver are fine.** `NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB,
+  driver 595.112.07, compute capability 12.0` — the Deep Learning base image answers on the first
+  boot, which the pool's own Debian image (driver 550) would not.
+- **ECR login through the instance profile works**, and the first image pulled in 159 s.
+
+What it did not: every pull after the first failed, so no container started and no model was timed.
+The trial AMI's root volume is **75 GB**, and the six images unpack to about **165 GB** — one image
+fits, the second does not. The trial now launches with a 250 GB gp3 root, and the pull failures print
+their own reason so the next attempt says what happened instead of leaving a bare FAILED.
+
 
 The schedule is the point: capacity is a function of the hour, and the question that matters is what
 Frankfurt's small hours look like, not what they look like while everyone is awake. A launch recorded
