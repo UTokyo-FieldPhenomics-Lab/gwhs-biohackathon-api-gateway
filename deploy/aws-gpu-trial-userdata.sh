@@ -55,14 +55,9 @@ fi
 echo "token ok"
 
 # image:model:port for the six ids ECR carries.
-IMAGES=(
-  "sam3.1-meta:sam3.1-meta:12711:20261105"
-  "gwfss-segformer-b4:gwfss-segformer-b4:12712:20261105"
-  "tasselnetv4:tasselnetv4:12713:20261105"
-  "dinov3-vitl16:dinov3-vitl16:12714:20261105"
-  "dinov3-vith16plus:dinov3-vith16plus:12715:20261105"
-  "internvl-u:internvl-u:12716:20261103"
-)
+# Rendered by the launcher: image:model:port:tag, space separated. A one-card trial passes all six;
+# a two-card split passes each card's own set.
+read -r -a IMAGES <<< "@IMAGES@"
 
 echo "--- pull ---"
 for entry in "${IMAGES[@]}"; do
@@ -107,13 +102,18 @@ for entry in "${IMAGES[@]}"; do
   rest=${entry#*:}
   model=${rest%%:*}
   port=${rest##*:}
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 90); do
     code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/health" || true)
     [ "$code" = "200" ] && break
     sleep 2
   done
   echo "health $model $code"
 done
+echo "--- containers ---"
+docker ps -a --format '{{.Names}} {{.Status}}' || true
+
+echo "--- card after startup ---"
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader || true
 
 echo "--- one call each ---"
 IMG=https://data.global-wheat.com/gwhd/images/00000000.jpg
@@ -129,12 +129,18 @@ time_call() {
   echo "call $model $out"
 }
 
-time_call sam3.1-meta       12711 ""
-time_call gwfss-segformer-b4 12712 ""
-time_call tasselnetv4       12713 "?boxes=%5B%5B420%2C420%2C60%2C60%2C1%5D%5D"
-time_call dinov3-vitl16     12714 ""
-time_call dinov3-vith16plus 12715 ""
-time_call internvl-u        12716 "?prompt=Describe%20this%20image.&mode=text"
+for entry in "${IMAGES[@]}"; do
+  rest=${entry#*:}
+  model=${rest%%:*}
+  rest=${rest#*:}
+  port=${rest%%:*}
+  case "$model" in
+    tasselnetv4) query="?boxes=%5B%5B420%2C420%2C60%2C60%2C1%5D%5D" ;;
+    internvl-u)  query="?prompt=Describe%20this%20image.&mode=text" ;;
+    *)           query="" ;;
+  esac
+  time_call "$model" "$port" "$query"
+done
 
 echo "--- not tried ---"
 echo "sprout-l-gwfss sprout-v2-gwhs yolo26-ultralytics yolo26-seg-ultralytics yolov11-gwhs: image not in ECR"

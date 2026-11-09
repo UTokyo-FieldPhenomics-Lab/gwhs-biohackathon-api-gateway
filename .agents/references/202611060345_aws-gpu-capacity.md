@@ -117,3 +117,34 @@ appears, or covered by a Capacity Reservation, which can only be created while c
   `g7e.2xlarge` for the region while the gateway's own AZ does not carry it at all.
 - **Probe, then terminate.** A successful probe costs cents; holding a card at the wrong moment costs
   dollars an hour and reserves nothing for December.
+
+## Variant A rehearsed, 2026-11-09 16:56 JST
+
+Two `g6.xlarge` launched in `eu-central-1b` on the first try and were destroyed 25 minutes later,
+after both reports closed. Card 1 ran `sam3.1-meta`, `gwfss-segformer-b4` and `tasselnetv4`; card 2 ran
+`dinov3-vitl16`, `dinov3-vith16plus` and — for a measurement the plan had only estimated — `internvl-u`.
+The Blackwell-capable Deep Learning image runs unchanged on an L4 (`NVIDIA L4, 23034 MiB, 595.112.07,
+compute 8.9`), so one image serves both the rented L4 and a g7e.
+
+| model | L4 answer | note |
+|---|---|---|
+| `sam3.1-meta` | 0.71 s | no prompt, so an empty answer — a floor, not the real segmentation cost |
+| `gwfss-segformer-b4` | 0.18 s | 26 KB |
+| `tasselnetv4` | 1.84 s | first call after load |
+| `dinov3-vitl16` | 1.95 s (cold) | 2.8 MB; the H+ answered in 0.12 s warm |
+| `dinov3-vith16plus` | 0.12 s | 2.0 MB |
+| `internvl-u` | 4.47 s | prose answer; the L4 is not slow at the prose path |
+
+Pulls are the slow part, not the models: 100–300 s per image, 300 s for `internvl-u`, against 60–230 s
+on the g7e. Two lessons for the event:
+
+- **A freshly launched card needs minutes, not seconds, before it answers.** Both cards' health checks
+  were still `000` after two minutes of polling, and the calls made a further two minutes later all
+  answered — the first run unpacks the image and imports torch on a cold cache. The event's launch
+  plan has to open the instance well before the first request, not at 09:00.
+- **The rehearsal's own script had two artifacts, both fixed afterwards**: the readiness window was
+  shorter than the real cold start, and the call block named all six models on both cards, so each card
+  reported three `000`s for models living on the other one. Neither was a deployment fault.
+
+Every instance this repository launched — two trials and two rehearsals, plus eighty probes — is
+terminated; a listing afterwards shows only the gateway.

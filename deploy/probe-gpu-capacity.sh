@@ -115,7 +115,8 @@ run_trial() {
 
 render_userdata() {
   local out=$1
-  sed -e "s|@REGISTRY@|${REGISTRY:-none}|g" -e "s|@TAG@|${TAG:-latest}|g" \
+  local images="sam3.1-meta:sam3.1-meta:12711:20261105 gwfss-segformer-b4:gwfss-segformer-b4:12712:20261105 tasselnetv4:tasselnetv4:12713:20261105 dinov3-vitl16:dinov3-vitl16:12714:20261105 dinov3-vith16plus:dinov3-vith16plus:12715:20261105 internvl-u:internvl-u:12716:20261103"
+  sed -e "s|@REGISTRY@|${REGISTRY:-none}|g" -e "s|@IMAGES@|$images|g" \
     "$(dirname "$0")/aws-gpu-trial-userdata.sh" >"$out"
 }
 
