@@ -26,10 +26,14 @@
 #     TAG=20261105
 #     SUBNETS="subnet-…:eu-central-1a subnet-…:eu-central-1b subnet-…:eu-central-1c"
 #
+# The crontab runs it every ten minutes around the clock for one week, so the log answers "when is
+# capacity there?" for the whole day rather than for a window chosen in advance — the first week of
+# sampling only ever looked at 01:00-07:00 CET, which says nothing about the hours the event runs in.
+#
 # Usage:
 #
 #     deploy/probe-gpu-capacity.sh              # one pass
-#     PROBE_UNTIL=2026-11-13 deploy/probe-gpu-capacity.sh
+#     PROBE_UNTIL=2026-11-16 deploy/probe-gpu-capacity.sh
 #
 # Exit status is 0 whether or not capacity was found; read the log.
 
@@ -55,7 +59,7 @@ TRIAL_MAX_MINUTES=${TRIAL_MAX_MINUTES:-60}
 TRIAL_ROOT_GB=${TRIAL_ROOT_GB:-250}
 COOLDOWN_SECONDS=${COOLDOWN_SECONDS:-3600}
 LAST_HIT="$STATE_DIR/gpu-last-hit"
-PROBE_UNTIL=${PROBE_UNTIL:-2026-11-13}
+PROBE_UNTIL=${PROBE_UNTIL:-2026-11-16}
 TRIAL=${TRIAL:-1}
 TYPES=(g7e.2xlarge g7e.4xlarge g6.xlarge g6e.xlarge)
 

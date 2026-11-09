@@ -58,11 +58,13 @@ three cents. An instance that changes AZ changes its private address, so `models
 subnets, logs one line per attempt to `~/.local/state/gwhs/gpu-capacity.log`, and terminates anything
 it launches. The subnet ids, the AMI and the security group are host-private and are not in the script:
 it sources `~/.config/gwhs/gpu-probe.env` (mode 0600), so the repository carries the question and the
-machine carries the identifiers. A crontab entry on the workstation runs it every ten minutes from
-09:00 to 15:00 JST, which is 01:00–07:00 in Frankfurt, and the script removes that entry itself after
-2026-11-13 — one week is enough to learn what the small hours look like:
+machine carries the identifiers. A crontab entry on the workstation runs it **every ten minutes around
+the clock for one week**, and the script removes that entry itself after 2026-11-16. The first three
+days sampled 01:00–07:00 CET only, which answered "what do the small hours look like" and left the
+event's own hours — 09:00–18:00 — unmeasured; a day of all-day sampling on 2026-11-09 found no L4 at
+09:49 CET although two had launched at 08:56, so the daytime is not simply "the same as the night".
 
-    */10 9-15 * * * /home/<user>/Documents/Github/gwhs-biohackaton-api-gateway/deploy/probe-gpu-capacity.sh
+    */10 * * * * /home/<user>/Documents/Github/gwhs-biohackaton-api-gateway/deploy/probe-gpu-capacity.sh
 
 **Ten minutes after a miss, an hour after a hit.** A launch writes its timestamp to
 `~/.local/state/gwhs/gpu-last-hit` and every pass inside the next hour exits without asking. The
