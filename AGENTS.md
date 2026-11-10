@@ -73,7 +73,9 @@ of the pinned upstream revision; see [`docs/data-layout.md`](docs/data-layout.md
 ├── models/                submodule: private implementations of every served model — GPU
 │                          containers and the managed-API wrapper on the gateway host
 ├── deploy/                host bring-up, the dataset bucket and its CDN, bootstrap scripts
-└── .github/workflows/     docs.yml builds and publishes the site
+├── scripts/               mechanical checks: the private-data scan that CI and the hook run
+├── .githooks/             pre-commit wrapper for the same scan (enable with core.hooksPath)
+└── .github/workflows/     docs.yml builds and publishes the site; privacy.yml runs the scan
 ```
 
 ## Tech Stack
@@ -108,12 +110,11 @@ of the pinned upstream revision; see [`docs/data-layout.md`](docs/data-layout.md
   Both checks must come back empty; inspect excluded test fixtures separately for real credentials.
 
   ```sh
-  # 1. any IPv4 that is a host address. A CIDR is not one (`198.51.100.0/24` names a subnet, not a
-  #    machine) and `OpenSSH.Server~~~~0.0.1.0` is a feature name, so the lookarounds skip both and
-  #    no exception has to be listed for them. `-P` is GNU grep.
-  git diff --cached -U0 | grep -E '^\+' \
-    | grep -oP '(?<![\w~.])\d{1,3}(?:\.\d{1,3}){3}(?![\w/])' \
-    | grep -vE '^(127\.0\.0\.1|0\.0\.0\.0|169\.254\.169\.254|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)'
+  # 1. any host address or private/CGNAT prefix in the staged change. The script prints
+  #    `file:line`, classifies each hit and names its allowed exceptions. A shape rule alone
+  #    cannot see a subnet: the check that skipped every token followed by `/` missed a real
+  #    /24 for four days in 2026-11, so the prefix has its own pass.
+  scripts/check-private-data.sh --staged
 
   # 2. a literal handed to a credential-shaped name (tests hold constants, so they are skipped)
   git diff --cached -U0 -- . ':!**/tests/**' | grep -E '^\+' \
@@ -122,7 +123,8 @@ of the pinned upstream revision; see [`docs/data-layout.md`](docs/data-layout.md
 
   A real address belongs in the untracked `.agents/local/`, per
   [`rules/project.md`](.agents/rules/project.md) §Security; the ranges to *write* in a document are
-  `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`. Rotating a token is a minute, and
+  `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `2001:db8::/32`. Enable the same check in
+  this clone once with `git config core.hooksPath .githooks`. Rotating a token is a minute, and
   rewriting a public history is not.
 
 ## Working Notes

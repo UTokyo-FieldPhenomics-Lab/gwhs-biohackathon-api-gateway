@@ -38,8 +38,8 @@ never at risk; had it been, this is the machine where that trap fires. `/home` h
 
 ## Access
 
-`sshd` accepts `publickey,password`; the account is `<the home PC account>` on `homepc-4090`. The workstation's key
-was not authorized, so the password was used **once** to append
+`sshd` accepts `publickey,password`; the account is `<the home PC account>` on `homepc-4090`. The
+workstation's key was not authorized, so the password was used **once** to append
 `~/.ssh/id_ed25519.pub` to `~/.ssh/authorized_keys`; every connection since is key-based through
 `ProxyJump gwhs-host`, now an alias `gwhs-homepc` in `~/.ssh/config`. The password is not stored
 anywhere in this repository or on this machine.

@@ -41,9 +41,13 @@ in `references/`. How to decide what to build is in [`design-philosophy.md`](des
 
 - **Keep secrets and real machine coordinates out of tracked files and history.** Credentials,
   bucket/account identifiers and deployment-specific addresses, node names, users and paths belong
-  in external host state or ignored `.agents/local/`. Documentation may use standard install-path
-  defaults and illustrative address ranges, never real connection details. Raw machine logs are not
-  committed. [Commit checks](../../AGENTS.md#commits).
+  in external host state or ignored `.agents/local/`. An address is a coordinate as a host *and* as
+  a prefix: RFC 1918 and `100.64.0.0/10` are banned in `a.b.c.d` and in `a.b.c.d/nn` form, and a
+  document writes only the RFC 5737 ranges and `2001:db8::/32`. A whole special-purpose block may
+  be named only through the exceptions in `scripts/check-private-data.sh`; a prefix inside one is
+  a finding. Documentation may use standard install-path defaults, never real connection details.
+  Raw machine logs are not committed. [Commit checks](../../AGENTS.md#commits),
+  [the 2026-11 leak](../references/2026111012_private-network-addresses-in-public-history.md).
 - **Use aliases as labels, not dialable addresses.** `backend-pool.md` is the explicit alias inventory;
   `.agents/local/pool.md` alone resolves machines and routers to private coordinates. Stop with that
   file's path if it is absent; never guess an alias-based URL.

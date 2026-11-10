@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Run the same private-data scan CI runs, against the index a commit is about to write.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+exec "$(git rev-parse --show-toplevel)/scripts/check-private-data.sh" --staged

@@ -1,0 +1,25 @@
+# A private address must not reach a public commit.
+#
+# This is the check AGENTS.md has always described, run by the platform instead of by memory.
+# It has no path filter: a leak is not more likely in the files a filter names, and a job that
+# only runs on some pushes is a job that misses the others.
+#
+# The scan runs against the checked-out tree; the same script serves the pre-commit hook, so
+# the two cannot disagree about what a finding is.
+
+name: privacy
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  private-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check-private-data.sh

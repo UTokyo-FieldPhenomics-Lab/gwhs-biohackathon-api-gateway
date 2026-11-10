@@ -87,9 +87,10 @@ Submodule `8072ffc`, parent `ae2a3c0`; the gateway host runs the second.
   5090 has no `unzip`; `python3 -m zipfile -e <zip> <dir>` did it. Both were restarted by reading
   `BACKEND_TOKEN` and `TNV4_MACHINE` out of the old container's own environment, so the run line keeps
   the values it had rather than a value copied from somewhere else.
-- **`lab-3090` is still the CPU container** (`<the container label>`): the driver mismatch above is unchanged,
-  so this is the one row of the plan's S5 not done. It answers the public API at about 0.25 s, slower
-  than a GPU but not a demo problem; it needs a reboot to become a 3090 backend again.
+- **`lab-3090` is still the CPU container** (labelled with the workstation's host name): the driver
+  mismatch above is unchanged, so this is the one row of the plan's S5 not done. It answers the
+  public API at about 0.25 s, slower than a GPU but not a demo problem; it needs a reboot to become
+  a 3090 backend again.
 - **The host pulled `--ff-only`, was restarted, and its `cache.sqlite*` was deleted** — an answer
   stored before this change has no `density`, and the store is disposable by design.
 - **Public check** (`POST /models/tasselnetv4/predict?boxes=…` on `gwfss` row 0): `count` 6.94,
@@ -99,7 +100,7 @@ Submodule `8072ffc`, parent `ae2a3c0`; the gateway host runs the second.
 
 Two things a later session should know:
 
-- **`docs/scripts/fixtures/model-directory.json` now records `<the container label>`** in `tasselnetv4`'s
+- **`docs/scripts/fixtures/model-directory.json` now records the container's label** in `tasselnetv4`'s
   machine list, because that is what the live API answered. Nothing renders the machine list — the
   generated tables read `parameters` only — but re-record the fixture once `lab-3090` is back on its
   card, so the tracked file names the machine the pool's inventory names.
@@ -127,7 +128,7 @@ directory no longer exists, and the 610.57.04 module is only in memory. `/lib/mo
 
 Whether Docker starts a container that has never run is not something this session verified. After
 the boot, check `docker ps --filter name=tasselnetv4`; one `docker start tasselnetv4` settles it, and
-`computed_by.machine` should read `lab-3090` (not `<the container label>`) in the next public answer.
+`computed_by.machine` should read `lab-3090` (not the container label) in the next public answer.
 
 ## Failure record
 
@@ -143,7 +144,8 @@ the boot, check `docker ps --filter name=tasselnetv4`; one `docker start tasseln
   driver/library version mismatch` until the machine reboots. The local demo ran on CPU meanwhile,
   with a stub `nvidia-smi` bind-mounted at `/usr/local/bin/nvidia-smi` (it exits 0 with no output, so
   `check_budget` reports "the driver did not report a card" and starts). The container was labelled
-  `<the container label>` for that reason; the public API's `lab-3090` row answered from it until reboot.
+  the workstation's host name as its label for that reason; the public API's `lab-3090` row answered
+  from it until reboot.
 - **The vendored model prints every parameter name in `__init__`**
   (`vendor/models/local_count_multihead/...:98`), so a container's log opens with ~300 lines of key
   names. Vendor, unchanged, not ours.

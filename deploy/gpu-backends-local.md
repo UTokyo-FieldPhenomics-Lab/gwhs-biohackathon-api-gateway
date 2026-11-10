@@ -97,10 +97,11 @@ The DGX on that room LAN takes the third form — no `ProxyJump`, and its accoun
 prints it.
 
 **The account name is not the profile directory name, and on Windows they usually differ.** The
-5090's key sits in `C:\Users\<the profile directory>` but the account is `<the 5090's account>`; sshd resolves the
-account, so sending the directory name answers `Invalid user <the profile directory>` before it looks at any key —
-which reads exactly like a rejected key. Ask the machine with `whoami` (`machine\account`). A name
-with spaces needs double quotes, as above.
+5090's key sits in `C:\Users\<the profile directory>` but the account is `<the 5090's account>`;
+sshd resolves the account, so the profile directory in the `User` line answers
+`Invalid user <the profile directory>` before it looks at any key — which reads exactly like a
+rejected key. Ask the machine with `whoami` (`machine\account`). A name with spaces needs double
+quotes, as above.
 
 On **Linux**, the server is normally installed and only needs enabling — but the unit is `ssh` on
 Debian/Ubuntu and `sshd` on Arch/RHEL, and `enable sshd` on a DGX answers `Unit sshd.service does

@@ -43,8 +43,8 @@ Three facts worth keeping:
 
 ## The AZ question
 
-`1a` and `1b` are the same VPC as the gateway, so they are private: `<the VPC's /20 in 1a>` and
-`<the VPC's /20 in 1b>` beside the gateway's `<the gateway's /20>`, on the VPC's own `local` route. No public
+`1a` and `1b` are the same VPC as the gateway, so they are private: the VPC's other two /20
+subnets beside the gateway's own, on the VPC's `local` route. No public
 address, no NAT, no internet gateway. A security group that names the gateway's group as its source
 keeps working, because group references are VPC-wide.
 
@@ -64,7 +64,7 @@ days sampled 01:00–07:00 CET only, which answered "what do the small hours loo
 event's own hours — 09:00–18:00 — unmeasured; a day of all-day sampling on 2026-11-09 found no L4 at
 09:49 CET although two had launched at 08:56, so the daytime is not simply "the same as the night".
 
-    */10 * * * * /home/<user>/Documents/Github/gwhs-biohackaton-api-gateway/deploy/probe-gpu-capacity.sh
+    */10 * * * * <the checkout>/deploy/probe-gpu-capacity.sh
 
 **Ten minutes after a miss, an hour after a hit.** A launch writes its timestamp to
 `~/.local/state/gwhs/gpu-last-hit` and every pass inside the next hour exits without asking. The
