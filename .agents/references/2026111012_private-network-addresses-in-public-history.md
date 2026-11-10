@@ -120,9 +120,10 @@ strings are in `.agents/local/private-history.tsv` (untracked):
 | 2026-11-06 | `aaf68a334` | `202611060345_aws-gpu-capacity.md` | `172.31.<az-b>.0/20` | CIDR | **yes** |
 | 2026-11-06 | `aaf68a334` | `202611060345_aws-gpu-capacity.md` | `172.31.<az-c>.0/20` | CIDR | **yes** |
 
-The two campus `/24`s sat in 18 public commits, from `06e09da` to `HEAD`. The one host address sat
-in a single commit, `5947970b8`; 106 public commits descended from it. The rewrite therefore changed
-every SHA from `5947970b8` onward, and the three local commits.
+The first commit the rewrite changed is `e6201ea` (2026-10-09), the one that added the first
+`AGENTS.md` with a `/home/<user>` path; every commit from it onward gained a new SHA — 411 of the
+413, all but the initial commit. The two campus `/24`s sat in 18 public commits, and the one host
+address in a single commit, `5947970b8`.
 
 **The rewrite was pushed on 2026-11-10** as a force-push to `main`; `origin/main` now points at the
 rewritten history, and the old `9e931c0` is no longer on the branch. Every other clone must be
