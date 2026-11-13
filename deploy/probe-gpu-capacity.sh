@@ -59,7 +59,8 @@ TRIAL_MAX_MINUTES=${TRIAL_MAX_MINUTES:-60}
 TRIAL_ROOT_GB=${TRIAL_ROOT_GB:-250}
 COOLDOWN_SECONDS=${COOLDOWN_SECONDS:-3600}
 LAST_HIT="$STATE_DIR/gpu-last-hit"
-PROBE_UNTIL=${PROBE_UNTIL:-2026-11-16}
+PROBE_FROM=${PROBE_FROM:-2026-11-17}
+PROBE_UNTIL=${PROBE_UNTIL:-2026-11-20}
 TRIAL=${TRIAL:-1}
 TYPES=(g7e.2xlarge g7e.4xlarge g6.xlarge g6e.xlarge)
 
@@ -78,6 +79,11 @@ if [[ -f $LAST_HIT ]]; then
     echo "$(date -Is) cooldown ${since}s since the last hit — skipping" >>"$LOG"
     exit 0
   fi
+fi
+
+# The window is deliberately not continuous: it paused for a deadline and resumes on PROBE_FROM.
+if [[ $(date +%Y-%m-%d) < $PROBE_FROM ]]; then
+  exit 0
 fi
 
 if [[ $(date +%Y-%m-%d) > $PROBE_UNTIL ]]; then

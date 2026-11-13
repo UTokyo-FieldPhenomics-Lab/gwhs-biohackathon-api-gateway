@@ -59,7 +59,9 @@ subnets, logs one line per attempt to `~/.local/state/gwhs/gpu-capacity.log`, an
 it launches. The subnet ids, the AMI and the security group are host-private and are not in the script:
 it sources `~/.config/gwhs/gpu-probe.env` (mode 0600), so the repository carries the question and the
 machine carries the identifiers. A crontab entry on the workstation runs it **every ten minutes around
-the clock for one week**, and the script removes that entry itself after 2026-11-16. The first three
+the clock**, but the window is not continuous: it ran 2026-11-06 to 11-13, pauses for a deadline
+(`PROBE_FROM=2026-11-17`), resumes until 2026-11-20, and then removes its own crontab entry. Between
+the two halves the entry stays installed and exits before any AWS call, so the pause costs nothing. The first three
 days sampled 01:00–07:00 CET only, which answered "what do the small hours look like" and left the
 event's own hours — 09:00–18:00 — unmeasured; a day of all-day sampling on 2026-11-09 found no L4 at
 09:49 CET although two had launched at 08:56, so the daytime is not simply "the same as the night".
