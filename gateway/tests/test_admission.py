@@ -90,8 +90,8 @@ class FakeClock:
 class FakePool:
     """Answer for a pool of machines, declaring a machine name per container.
 
-    `FIRST` and `SECOND` declare the same machine, so `vast-pro6000` carries two models; `THIRD` is a
-    second machine carrying one. That is the grouping `/pool` has to reproduce.
+    `FIRST` and `SECOND` declare the same machine, so `vast-pro6000` carries two models; `THIRD`
+    is a second machine carrying one. That is the grouping `/pool` has to reproduce.
 
     Attributes
     ----------
