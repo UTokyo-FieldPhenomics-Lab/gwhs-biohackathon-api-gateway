@@ -2,7 +2,7 @@
 
 **2026-11-06, 02:35–03:45 JST.** Probes that decide whether the event's rented card can be a g7e, an
 L4, or nothing. The allocation this feeds is
-[`plans/202611060350_gpu-allocation.md`](../plans/202611060350_gpu-allocation.md).
+[`cloud-backends-without-an-overlay`](../references/202612072130_cloud-backends-without-an-overlay.md).
 
 ## The question, and why a launch is the only way to ask it
 

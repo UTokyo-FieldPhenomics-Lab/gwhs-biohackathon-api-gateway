@@ -1,7 +1,7 @@
 # The gateway validates a model's parameters against the model's declaration
 
 Plan: [`plans/2026101811_✅model-parameter-contract.md`](../plans/2026101811_✅model-parameter-contract.md).
-This records P0 and P1 — the gateway half. P2 (the container, on labpc's 3090) is not done.
+This records P0 and P1 — the gateway half. P2 (the container, on a workstation's 3090) is not done.
 
 ## What was wrong
 
@@ -68,7 +68,7 @@ every model; and `ModelParameter` had no `type`, so `{"type": "boxes"}` was sile
 
 ## What is left
 
-- **P2**: the container on labpc's 3090, against the updated image and **not through the pool** — a
+- **P2**: the container on a workstation's 3090, against the updated image and **not through the pool** — a
   4090 or a 5090 answering instead changes the numbers this matrix turns on. Then the 12-row matrix,
   and the declaration is written from its results; a parameter that runs but does nothing does not
   ship.

@@ -1,6 +1,6 @@
 # The demo models measured: what one request costs and what a card can carry
 
-Date: 2026-10-16 12:36 JST, measured 12:20–12:35 on `labpc-host`.
+Date: 2026-10-16 12:36 JST, measured 12:20–12:35 on `the workstation host`.
 Topic: the three configurations the compute-plane plan's Task 1 asks for, measured on the weights the
 container will actually load. Records the pre-meeting demo's latency and its resident-VRAM floor, the
 concurrency ladder, and a first look at the laboratory 5090 as the host for the demo container. Two
@@ -13,8 +13,8 @@ The foldio360 masking package (`packages/masking`, its own `.venv`: Python 3.12.
 checkpoints pulled from the weight store into `/tmp/opencode/weights`. Nothing was reimplemented:
 the harness calls `Sam3TextMasker`, `CascadePspRefiner` and `MaskingPipeline` as they are.
 
-- GPU: RTX 3090, 24,078 MiB visible, driver 610.57.04. **This machine is `labpc` itself** — hostname
-  `labpc-host`, `lab-3090` — so these are a pool member's own numbers and
+- GPU: RTX 3090, 24,078 MiB visible, driver 610.57.04. **This machine is `a workstation` itself** — hostname
+  `the workstation host`, `a laboratory 3090` — so these are a pool member's own numbers and
   need no translating into a placement decision. Admitted against the **23 GB budget** of a 24 GB card
   (Decision 8's 1 GB reserve), per
   [`../../.agents/rules/backend-pool.md`](../../.agents/rules/backend-pool.md).

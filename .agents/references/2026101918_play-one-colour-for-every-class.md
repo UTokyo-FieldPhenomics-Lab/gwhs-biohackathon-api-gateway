@@ -38,7 +38,7 @@ the earlier one. The screenshot that started this had two labels for three objec
 
 ## Verified live
 
-Row 3, `gwfss-segformer-b4`, `lab-5090`:
+Row 3, `gwfss-segformer-b4`, `a laboratory 5090`:
 
 | class | swatch computed | label |
 |---|---|---|

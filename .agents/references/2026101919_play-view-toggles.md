@@ -99,7 +99,7 @@ The unequal case keeps both numbers: `3 objects · Σ mask area 133,838 ≠ Σ a
 
 ## Verified live
 
-`gwfss` row 3, `gwfss-segformer-b4`, `lab-5090`:
+`gwfss` row 3, `gwfss-segformer-b4`, `a laboratory 5090`:
 
 - default view: `masks=true boxes=false legend=true watermark=true`;
   caption `3 objects · Σ mask area = 133,838 px`; chips `head 0.92`, `stem 0.64`, `leaf 0.76`;

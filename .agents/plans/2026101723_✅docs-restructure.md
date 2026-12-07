@@ -50,7 +50,7 @@ question is first asked.
 - `docs.md`: "No notebook is committed" becomes "the notebook page is the source and the `.ipynb` is
   its generated, committed output"; the conversion constraints become a rule; the frames rule points
   at the reference and the demo page instead of the reference and the models page.
-- `backend-pool.md`: `homepc-4090` now answers — the row said the gateway does not route to it.
+- `backend-pool.md`: `a home 4090` now answers — the row said the gateway does not route to it.
 
 ## Verification
 

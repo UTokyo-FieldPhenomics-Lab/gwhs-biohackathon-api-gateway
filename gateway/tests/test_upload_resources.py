@@ -58,7 +58,7 @@ DECLARATION = {
     "model": MODEL,
     "resolution": 1008,
     "max_in_flight": 1,
-    "computed_by": {"machine": "lab-3090"},
+    "computed_by": {"machine": "vast-pro6000"},
 }
 """What the fake container publishes about itself; the probe asks for it during a lifespan."""
 

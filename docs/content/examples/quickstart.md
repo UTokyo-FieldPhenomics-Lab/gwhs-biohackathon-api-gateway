@@ -256,7 +256,7 @@ print("answered by", heads["computed_by"]["machine"], heads["computed_by"]["gpu"
 <!-- output -->
 ``` { .text .output }
 sam3.1-meta at 1008 px — 44 objects
-answered by lab-3090 NVIDIA GeForce RTX 3090
+answered by an NVIDIA GeForce RTX 3090
 ```
 <!-- /output -->
 
@@ -487,7 +487,7 @@ answer.
 |---|---|---|
 | [`wevisone-vl-4b`](../models/wevisone-vl-4b.md) | `client.predict("wevisone-vl-4b", "gwhs-temp", 0, prompt="wheat head")` | instances, each with a mask; no score |
 | [`internvl-u`](../models/internvl-u.md) | `client.predict("internvl-u", "gwhs-temp", 0, prompt="Describe this image.", mode="text")` | prose in `answer` |
-| [`sprout-l-gwfss`](../models/sprout-l-gwfss.md) | `client.predict("sprout-l-gwfss", "gwfss", 4)` | one mask per organ |
+| [`sprout-l-gwfss`](../models/sprout.md) | `client.predict("sprout-l-gwfss", "gwfss", 4)` | one mask per organ |
 | [`dinov3-vith16plus`](../models/dinov3.md) | `client.predict("dinov3-vith16plus", "gwfss", 0, side=384)` | `embedding` and `features` |
 | [`yolo26-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-ultralytics", "photo.jpg")` | COCO boxes; empty on a wheat image |
 | [`yolo26-seg-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-seg-ultralytics", "photo.jpg")` | COCO boxes and masks; empty on a wheat image |

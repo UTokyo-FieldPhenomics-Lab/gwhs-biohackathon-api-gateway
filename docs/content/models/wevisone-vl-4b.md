@@ -122,8 +122,8 @@ One object per instance, in the same shape a dataset's annotations arrive in:
  "objects": [{"idx": 0, "category": "wheat head",
               "bbox": [148.5, 809.0, 72.7, 47.1], "area": 2463.0,
               "rle": {"size": [1024, 1024], "counts": "…"}}],
- "computed_by": {"machine": "dgx-v100", "gpu": "Tesla V100-DGXS-32GB",
-                 "compute_capability": "7.0", "dtype": "float16", "…": "…"}}
+ "computed_by": {"machine": "vast-pro6000", "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+                 "compute_capability": "12.0", "dtype": "bfloat16", "…": "…"}}
 ```
 
 - **There is no `score`.** The model either names an object or answers `None` for a target it cannot

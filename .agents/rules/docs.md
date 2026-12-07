@@ -126,7 +126,8 @@ Package: `docs/`. Shared constraints are in [`project.md`](project.md).
   [Framing](../references/2026101617_the-model-page-and-the-play-page.md).
 - **A fine-tune is a new id and a page of its own.** A page groups several ids only when they share
   one provenance and one contract — checkpoints of one release, heads of one release, or tiers of
-  one hosted model. A different training set or weight line gets its own `<id>.md`, its own
+  one hosted model (plus `sprout.md`, which groups SPROUT v1 and v2 under the shared `SPROUT`
+  family in `GET /models`). A different training set or weight line gets its own `<id>.md`, its own
   `parameters:<id>` table and its own measurements; the models index gets its own row, under
   General or Specialized by what it was trained on. A page that declares several ids carries
   `<!-- models: … -->` and one `parameters:<id>` block per id. A new id refreshes

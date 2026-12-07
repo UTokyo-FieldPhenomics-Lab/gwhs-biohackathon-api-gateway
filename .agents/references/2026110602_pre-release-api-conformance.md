@@ -158,7 +158,7 @@ reproduce exactly against the live API, so
 
 ## Follow-up: `internvl-u` came up
 
-At 03:04 on 2026-11-06 the container answered on `lab-intel3090` in `bfloat16`, with one backend,
+At 03:04 on 2026-11-06 the container answered on `the Windows host with a 3090` in `bfloat16`, with one backend,
 `declared: true`, `resolution: 1024` and the three parameters the page documents: `prompt` (required,
 no default), `mode` (`text` by default) and `size` (512/768/1024, default 1024). The docs fixture and
 the live declaration agree field for field, so the generated parameter table is true again.

@@ -1,7 +1,7 @@
 # `gwfss-segformer-b4` — the dataset's own baseline, served
 
 Status: **implemented and serving on three machines** (2026-10-18). The container answers on
-`12712` on `lab-5090`, `lab-3090` and `homepc-4090`; the gateway lists it with `parameters: []` and
+`12712` on `a laboratory 5090`, `a laboratory 3090` and `a home 4090`; the gateway lists it with `parameters: []` and
 `backends_up: 3`; the model page is generated and published; `/play` offers it, with
 `?model=gwfss-segformer-b4` preselected. What remains is the full `gwfss` publish, which this plan
 deliberately left out.
@@ -10,7 +10,7 @@ deliberately left out.
 
 One more model id, `gwfss-segformer-b4`: the segmentation baseline published with the dataset we
 already serve, answering `gwfss` rows and uploads through the same two routes as SAM. It takes **no
-parameters**, returns one object per organ class, and lands on `labpc` first, then on all three
+parameters**, returns one object per organ class, and lands on `a workstation` first, then on all three
 machines, then on `/play`.
 
 The reason it is worth serving at all is that it closes a loop nothing else on the platform closes:
@@ -89,7 +89,7 @@ today" where it could otherwise be read as the whole set.
 **D8 — Deploy order, and the port is the model's.** Container first, then the gateway: a declaration
 is read once and never re-read. A model's host port is fixed by the model, not by the machine —
 `sam3.1-meta` is `12711` everywhere, `gwfss-segformer-b4` is `12712` everywhere — so a port number
-means one thing in `models.json` on every host. On `labpc` the container publishes
+means one thing in `models.json` on every host. On `a workstation` the container publishes
 `-p 12712:12711`: `12712` on the LAN, `12711` inside its own network namespace, where it does not
 collide with the sibling container. Binding the host side to `127.0.0.1` makes it unreachable from
 the gateway host, which is not a failure the container can see.
@@ -120,14 +120,14 @@ on is still the one quoted.
 | `tests/outputs.py` | the RLE this container emits decodes, with the published decoder, to the mask it encoded |
 | `tests/bench.py` | the ten-row measurement above: per-class IoU, median latency, VRAM delta |
 
-**Acceptance:** all three tests pass on `labpc` with no GPU argument for `labels.py`/`outputs.py`; an
+**Acceptance:** all three tests pass on `a workstation` with no GPU argument for `labels.py`/`outputs.py`; an
 answer for row 4 has three objects, `Σ area` = 262,144 − background pixels, and every `rle` decodes
 to its own `area`; a request carrying any query parameter is refused; `/health` answers without a
 token and names the model.
 
-### P2 — `labpc`, and the first real call
+### P2 — `a workstation`, and the first real call
 
-- Build on `labpc`, run with `--gpus all -p 12712:12711 -e BACKEND_TOKEN=… -e GWFSS_MACHINE=lab-3090`,
+- Build on `a workstation`, run with `--gpus all -p 12712:12711 -e BACKEND_TOKEN=… -e GWFSS_MACHINE=a laboratory 3090`,
   no `restart: always` (the admission refusal must stay visible).
 - Measure `resident_gb` and `per_request_gb` the way the SAM figures were measured (card usage before
   the container, after loading, after one inference) and put the numbers in the labels.
@@ -163,7 +163,7 @@ generated, not typed; the sentence about the ten rows is present; no page claims
 
 ### P4 — Three machines
 
-- The same image on `homepc-4090` and `lab-5090`, machine names set, `models.json` listing all three
+- The same image on `a home 4090` and `a laboratory 5090`, machine names set, `models.json` listing all three
   addresses, gateway restarted **after** the last container.
 - One call per backend and one call through the pool; `computed_by.machine` differs per backend.
 

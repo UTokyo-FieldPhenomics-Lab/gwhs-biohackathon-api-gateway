@@ -145,8 +145,8 @@ with `counts` truncated, because it is one long string:
 
 ```json
 { "model": "sam3.1-meta", "resolution_used": 1008,
-  "computed_by": { "machine": "lab-3090", "gpu": "NVIDIA GeForce RTX 3090",
-                   "compute_capability": "8.6", "cuda": "12.8", "torch": "2.10.0+cu128",
+  "computed_by": { "machine": "vast-pro6000", "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+                   "compute_capability": "12.0", "cuda": "12.8", "torch": "2.10.0+cu128",
                    "dtype": "bfloat16" },
   "objects": [
     { "idx": 0, "category": "wheat head", "score": 0.582, "area": 259818.0,

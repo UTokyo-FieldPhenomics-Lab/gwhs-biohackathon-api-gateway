@@ -48,7 +48,7 @@ precision; 0.6 GiB against 1.2 is the difference between fitting beside three ot
 
 ## What it measures
 
-On `lab-3090`, through `infer.features`, one image per call:
+On `a laboratory 3090`, through `infer.features`, one image per call:
 
 | | load | 512² frame | 4:6 frame at 512 | peak, torch |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ End to end through the API, cold (image fetch included) and warm (cache hit): 2.
 
 ## Deployment
 
-`models.json` on `gwhs-host` gained two entries pointing at `lab-3090`, ports 12714 and 12715;
+`models.json` on `gwhs-host` gained two entries pointing at `a laboratory 3090`, ports 12714 and 12715;
 the gateway was restarted and both ids appear in `GET /models` with their `side` declaration read from
 the container. The gateway contract change (two optional `ModelPrediction` fields) is `6a0d5d8`, the
 docstring wrap `f15cd79`, both pulled onto the host.
@@ -69,9 +69,9 @@ Run lines:
 
 ```bash
 docker run -d --gpus all --restart unless-stopped -p 12714:12711 \
-  -e BACKEND_TOKEN=… -e DINOV3_MACHINE=lab-3090 --name dinov3-vitl16 dinov3-vitl16
+  -e BACKEND_TOKEN=… -e DINOV3_MACHINE=a laboratory 3090 --name dinov3-vitl16 dinov3-vitl16
 docker run -d --gpus all --restart unless-stopped -p 12715:12711 \
-  -e BACKEND_TOKEN=… -e DINOV3_MACHINE=lab-3090 --name dinov3-vith16plus dinov3-vith16plus
+  -e BACKEND_TOKEN=… -e DINOV3_MACHINE=a laboratory 3090 --name dinov3-vith16plus dinov3-vith16plus
 ```
 
 ## What broke, and what to do differently
@@ -123,5 +123,5 @@ this note records only what was published.
 - **The clients do not decode `features`.** `rules/clients.md` now asks clients to own field decoding
   the way they own RLE; `decode_features` per language is a three-line function beside `rle_decode`.
 - **`backend-pool.md` rows still say "serving all three".** That file had uncommitted work from the
-  `lab-intel3090` bring-up, so this session left it alone rather than mixing two changes; the rows
-  for `lab-3090` and (when it gets the containers) the others should say five.
+  `the Windows host with a 3090` bring-up, so this session left it alone rather than mixing two changes; the rows
+  for `a laboratory 3090` and (when it gets the containers) the others should say five.

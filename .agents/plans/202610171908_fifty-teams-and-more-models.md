@@ -73,4 +73,5 @@ here is answered.
 - A result cache: the parameters are per call and a cache would be a second source of truth about an
   answer.
 - Anything about the rented `eu-central-1` backend, which is a throughput and availability decision and
-  not a concurrency one ([the compute plane](2026101609_gpu-compute-plane.md)).
+  not a concurrency one (see
+  [`cloud-backends-without-an-overlay`](../references/202612072130_cloud-backends-without-an-overlay.md)).

@@ -34,7 +34,7 @@ need the bundle that the first step now lists on its own line.
 
 ## Decisions
 
-1. **Aliases, not invented addresses.** `lab-3090`, `lab-5090` and `homepc-4090` are already the
+1. **Aliases, not invented addresses.** `a laboratory 3090`, `a laboratory 5090` and `a home 4090` are already the
    names `computed_by` publishes and the docs table prints, so an address becomes the name the
    repository already uses for that machine. A placeholder such as `192.0.2.10` would be worse than
    a stale real address: it looks usable, and nothing reveals that it is not.
@@ -50,10 +50,10 @@ need the bundle that the first step now lists on its own line.
    to it, so its own address lines are rewritten like any other file's. The one thing that leaves it
    for `.agents/local/evidence.md` is the AWS support case number, which is operational detail rather
    than a design decision and ties a public file to a specific account.
-6. **An alias never stands where an address stood.** `http://lab-3090:12711` reads as dialable, and
+6. **An alias never stands where an address stood.** `http://a laboratory 3090:12711` reads as dialable, and
    that is the shape an agent tries first; a cell under a "Private address" column still claims to be
-   an address; a bare `lab-3090` in a sentence is safe only because it is plainly a name. So an
-   address inside a URL becomes "the backend on `lab-3090`, port `12711`", and the load scripts take
+   an address; a bare `a laboratory 3090` in a sentence is safe only because it is plainly a name. So an
+   address inside a URL becomes "the backend on `a laboratory 3090`, port `12711`", and the load scripts take
    `GW_HOST` / `GW_POOL` and **stop, naming `.agents/local/pool.md`, when either is unset**: a
    fallback would silently dial the wrong card, and a stopped run is the cheaper failure.
 
@@ -70,13 +70,13 @@ repeated here — a plan that lists the addresses is the leak it describes.
 |---|---|
 | the participant token | removed; the script reads `GW_KEY` |
 | the gateway host — Elastic IP, VPC address, EC2 private DNS name | `gwhs-host` |
-| each backend's LAN address | its alias: `lab-3090`, `homepc-4090`, `lab-5090` |
+| each backend's LAN address | its alias: `a laboratory 3090`, `a home 4090`, `a laboratory 5090` |
 | a room's LAN, and the Docker Desktop proxy behind `room-router-d` | `the laboratory LAN`, `the home LAN`, `the 5090's LAN`, `room subnets`, `the 5090's own proxy` |
 | the campus egress and its `/24` | `the campus client network` |
 | addresses that appear in a log because someone outside connected | `a client`, `a scanner` |
 | a router's node name | `room-router-a` … `room-router-f`; the home router `home-router` |
-| the laboratory PC's host name | `labpc-host` |
-| the 5090's ssh alias | `lab-5090` |
+| the laboratory PC's host name | `the workstation host` |
+| the 5090's ssh alias | `a laboratory 5090` |
 | an ssh user, and a path under the host's home | `<user>@`, `$HOME/…` |
 
 ## Verification

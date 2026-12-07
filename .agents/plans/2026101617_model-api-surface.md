@@ -47,7 +47,7 @@ An earlier draft had the data and the participants on the same side of the world
 
 - The data (the S3 origin) is in **Frankfurt**.
 - Most participants are **in Germany**, some in Australia and the Americas.
-- The on-prem compute is in **Tokyo** (labpc's 3090, a 5090); rented compute could sit in
+- The on-prem compute is in **Tokyo** (a workstation's 3090, a 5090); rented compute could sit in
   `eu-central-1`.
 
 Three consequences:
@@ -87,7 +87,7 @@ otherwise).
 ```json
 { "models": [ { "id": "sam3.1-meta", "resolution": 1008, "backends_up": 1, "max_in_flight": 1,
                 "checked_seconds_ago": 3,
-                "machines": [ { "machine": "lab-3090", "gpu": "NVIDIA GeForce RTX 3090",
+                "machines": [ { "machine": "a laboratory 3090", "gpu": "NVIDIA GeForce RTX 3090",
                                 "compute_capability": "8.6", "cuda": "12.8", "torch": "…" } ],
                 "parameters": [ { "name": "prompt", "default": "wheat head", ... },
                                 { "name": "confidence_threshold", "default": 0.5,

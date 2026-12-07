@@ -9,12 +9,12 @@ which backend took the call.
 
 The documentation page's recorded example is `gwfss` row 4, prompt `wheat head`,
 `confidence_threshold` 0.25 — the row and parameters tuned by hand on the API's own `/play` page. Asking
-labpc's container (3090, image `sam3.1-meta:latest`, built 2026-10-17 10:36 JST) the *same* call:
+a workstation's container (3090, image `sam3.1-meta:latest`, built 2026-10-17 10:36 JST) the *same* call:
 
 | Asked where | Objects | Σ decoded mask = Σ area |
 |---|---|---|
 | `/play`, against the deployment's two backends | 17 | 102,002 px |
-| labpc's 3090 container | **18** | **109,419 px** |
+| a workstation's 3090 container | **18** | **109,419 px** |
 
 Both answers are internally consistent: in both, every object's decoded pixel count equals its
 published `area` exactly, and the sums agree with each other. Only the two machines disagree.
@@ -41,7 +41,7 @@ what this note could only ask before — same image, same prompt, same `confiden
 
 | Backend | `compute_capability` | `cuda` | `torch` | `gwfss` row 4 |
 |---|---|---|---|---|
-| labpc, RTX 3090 | **`8.6`** (Ampere) | 12.8 | 2.10.0+cu128 | **18 objects, 109,419 px** |
+| a workstation, RTX 3090 | **`8.6`** (Ampere) | 12.8 | 2.10.0+cu128 | **18 objects, 109,419 px** |
 | lab 5090 | **`12.0`** (Blackwell) | 12.8 | 2.10.0+cu128 | **17 objects, 102,002 px** |
 
 The card, its capability, CUDA and torch are the only fields either backend reports, and one of them

@@ -64,7 +64,7 @@ DECLARATION: dict[str, Any] = {
     "resolution": 1008,
     "max_in_flight": 1,
     "computed_by": {
-        "machine": "lab-3090",
+        "machine": "vast-pro6000",
         "gpu": "NVIDIA GeForce RTX 3090",
         "compute_capability": "8.6",
         "cuda": "12.8",
@@ -86,7 +86,7 @@ PREDICTION: dict[str, Any] = {
     "model": MODEL,
     "resolution_used": 1008,
     "computed_by": {
-        "machine": "lab-3090",
+        "machine": "vast-pro6000",
         "gpu": "NVIDIA GeForce RTX 3090",
         "compute_capability": "8.6",
         "cuda": "12.8",

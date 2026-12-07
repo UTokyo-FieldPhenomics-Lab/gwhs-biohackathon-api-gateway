@@ -36,8 +36,8 @@ where field counts would come from; nothing about the surface changes when one a
 
 ## Provenance
 
-Measured 17 October 2026 against the pool as it stood that day (`lab-3090`, `lab-5090`, `homepc-4090`
+Measured 17 October 2026 against the pool as it stood that day (`a laboratory 3090`, `a laboratory 5090`, `a home 4090`
 answering), via the same routes a participant calls. `area` in the table (173,777) is the 3090's answer;
-the later replay recorded on `lab-5090` printed 173,716 for the same call, which is the difference
+the later replay recorded on `a laboratory 5090` printed 173,716 for the same call, which is the difference
 `computed_by` exists to explain. The rows are a sample, not a sweep: rows 2–3 of `gwhs-temp` and
 `gwfss` row 0 are there because they are the cases that would otherwise look like API failures.

@@ -9,7 +9,7 @@ participant's laptop may not meet.
 
 ## Where
 
-`labpc` — the machine that is also `lab-3090`, an AMD Ryzen 9 5950X (16 cores, 32 threads) with
+`a workstation` — the machine that is also `a laboratory 3090`, an AMD Ryzen 9 5950X (16 cores, 32 threads) with
 125 GiB of RAM. Same machine, same session, three languages.
 
 ## Method

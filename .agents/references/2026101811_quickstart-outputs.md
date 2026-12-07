@@ -62,7 +62,7 @@ A second run immediately after the first produced a byte-identical page, so the 
 - `curl`'s progress meter arrived as **stdout**, not stderr, so the page's first cell was changed to
   `curl -sSO`: a progress bar is not a result and would have been recorded.
 - Recorded outputs: three datasets, four filter/category names, `592 x 2509 — 24 objects`, mask
-  `(2509, 592) bool 12074 12074.0`, `sam3.1-meta at 1008 px` from `lab-5090`, `404 not_found`, and
+  `(2509, 592) bool 12074 12074.0`, `sam3.1-meta at 1008 px` from `a laboratory 5090`, `404 not_found`, and
   the two pictures at 283×1200.
 - The two PNGs are ~500 KB each: they are photos at display size, and JPEG would be a quarter of
   that, but a picture a cell returned is kept in the format the kernel produced.

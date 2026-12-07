@@ -55,7 +55,7 @@ DECLARATION: dict[str, Any] = {
 }
 
 COMPUTED_BY: dict[str, Any] = {
-    "machine": "lab-3090",
+    "machine": "vast-pro6000",
     "gpu": "NVIDIA GeForce RTX 3090",
     "compute_capability": "8.6",
     "cuda": "12.8",

@@ -79,9 +79,9 @@ A parallel session already started this and stopped mid-way. Verify each line be
 
 S1–S5 are done. Container tests pass with no weights; the gateway's 307 tests, `mypy src`,
 `ruff check`, `ruff format --check` and `zensical build --strict` are clean; `/play` was verified in a
-browser on `gwfss` row 0 and then on the public API. `homepc-4090` and `lab-5090` were rebuilt and
+browser on `gwfss` row 0 and then on the public API. `a home 4090` and `a laboratory 5090` were rebuilt and
 restarted, the host pulled and restarted with its cache cleared, and a public answer carries `count`
-and `density` with no `points`. **`lab-3090` is still the CPU container**, because this workstation's
+and `density` with no `points`. **`a laboratory 3090` is still the CPU container**, because this workstation's
 NVIDIA module (610.57.04) and userspace library (615.71) disagree until it reboots — the one row not
 done, and it changes nothing about the contract.
 
@@ -140,7 +140,7 @@ are clean; `GET /openapi.json` shows `density` on the prediction and still shows
 ### S5 — verify and publish
 
 - Rebuild the image; run one PAC-Somalia image and `gwfss` row 4 through the container directly.
-- Ship the same 31 MB tarball to `homepc-4090` and `lab-5090`, rebuild, restart both with
+- Ship the same 31 MB tarball to `a home 4090` and `a laboratory 5090`, rebuild, restart both with
   `BACKEND_TOKEN` and `TNV4_MACHINE` as before.
 - On `gwhs-host`: `git pull --ff-only`, then `sudo systemctl restart biohack-gateway`;
   `~/.config/biohack-gateway/models.json` already lists `tasselnetv4` at three addresses.

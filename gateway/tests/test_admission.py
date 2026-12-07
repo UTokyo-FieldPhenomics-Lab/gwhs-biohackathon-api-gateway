@@ -51,8 +51,8 @@ FIRST = "http://192.0.2.10:8000"
 SECOND = "http://192.0.2.11:8000"
 THIRD = "http://192.0.2.12:8000"
 BACKEND_TOKEN = "backend-secret"
-LAB_3090 = "lab-3090"
-LAB_4090 = "lab-4090"
+LAB_3090 = "vast-pro6000"
+LAB_4090 = "vast-pro6000-2"
 
 PNG = b"\x89PNG\r\n\x1a\n"
 """The header every fake upload starts with, so the route's magic check accepts it."""
@@ -90,7 +90,7 @@ class FakeClock:
 class FakePool:
     """Answer for a pool of machines, declaring a machine name per container.
 
-    `FIRST` and `SECOND` declare the same machine, so `lab-3090` carries two models; `THIRD` is a
+    `FIRST` and `SECOND` declare the same machine, so `vast-pro6000` carries two models; `THIRD` is a
     second machine carrying one. That is the grouping `/pool` has to reproduce.
 
     Attributes

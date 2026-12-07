@@ -25,7 +25,7 @@ do the two modes cost the same, and where does the pool actually saturate.
 - Everything went through the gateway, so the numbers include the token gate, the thread pool and
   the upload proxying. Per-attempt figures came from the new `inference …` log line, which records
   the queue depth **at dispatch** — the field this whole question turns on.
-- The generator ran on `labpc-host` (`lab-3090`), which is also one of the three backends.
+- The generator ran on `the workstation host` (`a laboratory 3090`), which is also one of the three backends.
   That is a confound, and the one methodological flaw of this run: for a third of the requests the
   client and the backend shared a machine.
 

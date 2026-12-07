@@ -106,6 +106,6 @@ is served.
 - **`5947970` still carries a private address in public history.** The alias fix is `2c3e247`; the
   decision to rewrite or accept is the repository owner's, and no later session should make it
   silently.
-- **`backend-pool.md` says `lab-3090` serves all five and the ports 12714/12715 are assigned.** The
+- **`backend-pool.md` says `a laboratory 3090` serves all five and the ports 12714/12715 are assigned.** The
   other machines do not run the backbones; a machine that does must add the two rules, not reuse
   another model's port.

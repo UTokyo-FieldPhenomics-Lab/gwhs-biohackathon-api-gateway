@@ -43,7 +43,7 @@ The same call from a client is `client.datasets()`.
 - **Datasets** — `gwhd` (head boxes) and `gwfss` (organ masks) are published in full; `gwhs` (one
   mask per spikelet) follows its annotation release. Each image is addressed as `(dataset, row)`. →
   [Datasets](datasets/index.md)
-- **Nine models, thirteen ids** — segmentation from text, boxes or points; semantic organ masks;
+- **Nine models, fifteen ids** — segmentation from text, boxes or points; semantic organ masks;
   counting; feature backbones; prose and picture answers; hosted image generation. →
   [Models](models/index.md)
 - **A client per language** — downloaded rather than installed, which resolves an address, fetches the

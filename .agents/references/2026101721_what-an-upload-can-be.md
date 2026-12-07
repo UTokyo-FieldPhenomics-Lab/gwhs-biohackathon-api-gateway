@@ -63,5 +63,5 @@ backend failure during the run, so neither refusal cost a lane or a health mark.
 - **HEIC and camera RAW are refused**, because Pillow cannot decode them. Supporting them later means
   a `pillow-heif` dependency in the container image, not a change in the gateway.
 
-Deployed: host `d611437` (gateway code), images `6d2cd81` on `lab-5090`, `lab-3090` and
-`homepc-4090`.
+Deployed: host `d611437` (gateway code), images `6d2cd81` on `a laboratory 5090`, `a laboratory 3090` and
+`a home 4090`.

@@ -3,7 +3,7 @@
 Plan: [`plans/2026101811_✅model-parameter-contract.md`](../plans/2026101811_✅model-parameter-contract.md).
 P0 and P1 (the gateway) are in
 [`2026101811_model-parameter-validation.md`](2026101811_model-parameter-validation.md); this is P2, the
-container, run on **labpc's 3090 against the rebuilt image**, not through the pool — a 4090 or a 5090
+container, run on **a workstation's 3090 against the rebuilt image**, not through the pool — a 4090 or a 5090
 answering instead moves exactly the numbers this measures.
 
 ## What changed in `models/sam31_official`
@@ -80,7 +80,7 @@ including the case where a caller asks for more than the card admits.
 cd models/sam31_official
 docker build -t sam3.1-meta .                 # weights are cached in a layer, so this is the code only
 docker run -d --gpus all -p 127.0.0.1:12712:12711 \
-  -e BACKEND_TOKEN=test-token -e SAM31_MACHINE=lab-3090 --name sam31-test sam3.1-meta
+  -e BACKEND_TOKEN=test-token -e SAM31_MACHINE=a laboratory 3090 --name sam31-test sam3.1-meta
 uv run tests/prompts.py --base http://127.0.0.1:12712
 ```
 
@@ -157,7 +157,7 @@ at the rebuilt image:
    showed `...?prompt=wheat+head&boxes=%5B%5B0%2C+0%2C+211%2C+165%2C+1%5D%5D&confidence_threshold=0.25&imgsz=1008`.
 3. **The recorded known-good answer still reproduces exactly.** `gwfss` row 4, `prompt=wheat head`,
    `confidence_threshold=0.25`: **18 objects, Σ mask = Σ area = 109,419 px**, `resolution_used` 1008,
-   `category` `wheat head`, `lab-3090`. That is the table on `examples/demo.md` — the container's
+   `category` `wheat head`, `a laboratory 3090`. That is the table on `examples/demo.md` — the container's
    arithmetic did not move, so neither the page's numbers nor `known-good.jpg` need touching.
 
 One non-change worth recording: the model row is the **pool's state** — machines answering, requests

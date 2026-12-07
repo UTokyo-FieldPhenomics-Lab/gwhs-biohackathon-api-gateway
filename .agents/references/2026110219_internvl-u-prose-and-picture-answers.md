@@ -1,6 +1,6 @@
 # InternVL-U: what one answer costs, and what it takes to serve it
 
-Date: 2026-11-02 19:00 JST. Branch: `main`. Measured on `homepc-4090` (RTX 4090, 24 GB, driver
+Date: 2026-11-02 19:00 JST. Branch: `main`. Measured on `a home 4090` (RTX 4090, 24 GB, driver
 615.71.09), worked in `models/internvlu/`, `gateway/src/biohack_gateway/models.py` and the three
 clients.
 
@@ -70,9 +70,9 @@ second what one picture adds, and the admission is their sum.
 
 ## Deployed, 2026-11-03
 
-The image was built on `homepc-4090` from `models/internvlu/` — 16 steps, the three payloads fetched
+The image was built on `a home 4090` from `models/internvlu/` — 16 steps, the three payloads fetched
 inside the build and checked by byte count — and runs there as `internvl-u` on host port `12716`,
-`INTERNVLU_MACHINE=homepc-4090`, its token read from `~/.config/biohack-backend.env` rather than typed
+`INTERNVLU_MACHINE=a home 4090`, its token read from `~/.config/biohack-backend.env` rather than typed
 on the command line. `models.json` on the gateway host gained the entry and the service was
 restarted; `GET /models` reports `internvl-u` with one backend, and a text call on `gwfss` row 4
 answered in 1.0 s.

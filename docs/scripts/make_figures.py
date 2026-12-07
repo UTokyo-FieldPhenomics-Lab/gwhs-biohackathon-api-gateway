@@ -36,6 +36,7 @@ DATASETS = ASSETS / "datasets"
 MODELS = ASSETS / "models"
 PREDICTION = FIXTURES / "gwfss-row4-prediction.json"
 SPROUT_PREDICTION = FIXTURES / "sprout-row4-prediction.json"
+SPROUT2_PREDICTIONS = FIXTURES / "sprout2-predictions.json"
 NANO_BANANA = FIXTURES / "nano-banana"
 CLIENT_PYTHON = REPO / "clients/python"
 
@@ -398,6 +399,7 @@ def download(work: Path) -> dict[str, Image.Image]:
         "gwfss4": f"{DATA}/gwfss/images/00000004.png",
         "gwfss4_mask": f"{DATA}/gwfss/masks/00000004.png",
         "instance": f"{DATA}/gwhs-temp/images/00000000.jpg",
+        "gwhs9": f"{DATA}/gwhs-temp/images/00000009.jpg",
         "potted": f"{DATA}/dev/potted-plant.jpg",
     }
     images = {}
@@ -424,7 +426,7 @@ def main() -> None:
         draw_bbox_diagram()
         draw_gwfss(images["gwfss"], images["gwfss_mask"], classes)
         draw_prediction(images["gwfss4"], images["gwfss4_mask"], classes)
-        draw_sprout(images["gwfss4"], images["gwfss4_mask"], classes)
+        draw_sprout_family(images["gwfss4"], images["gwhs9"], images["instance"], classes)
         draw_dinov3(images["gwfss4"], client)
         draw_sam31(images["gwhd4"], client)
         draw_tasselnet(images["gwhd4"], client)
@@ -586,13 +588,75 @@ def draw_prediction(
                        MODELS / "gwfss-row4-prediction.jpg")
 
 
-def draw_sprout(
-    image: Image.Image, truth_mask: Image.Image, classes: Sequence[Mapping[str, str]]
+def _decoded_objects(body: Mapping[str, object]) -> list[dict[str, object]]:
+    """Attach decoded boolean masks to every object in a recorded answer."""
+    return [
+        {
+            **obj,
+            "mask": rle_mask(
+                str(obj["rle"]["counts"]), int(obj["rle"]["size"][0]), int(obj["rle"]["size"][1])
+            ),
+        }
+        for obj in body["objects"]  # type: ignore[index]
+    ]
+
+
+def draw_sprout_family(
+    gwfss4: Image.Image,
+    gwhs9: Image.Image,
+    gwhs0: Image.Image,
+    classes: Sequence[Mapping[str, str]],
 ) -> None:
-    """The SPROUT-L card, in the same layout and on the same row as the SegFormer's."""
-    prediction = json.loads(SPROUT_PREDICTION.read_text(encoding="utf-8"))
-    draw_semantic_card(image, prediction, truth_mask, classes,
-                       MODELS / "sprout-row4-prediction.jpg")
+    """The unified SPROUT family card: v1 GWFSS organs alongside v2 semantic and instance."""
+    v1_prediction = json.loads(SPROUT_PREDICTION.read_text(encoding="utf-8"))
+    recorded = json.loads(SPROUT2_PREDICTIONS.read_text(encoding="utf-8"))
+
+    v1_colours = {entry["name"]: ImageColor.getrgb(entry["color"]) for entry in classes}
+    v1_gwfss = tint(
+        np.asarray(gwfss4).astype(np.float32),
+        prediction_masks(v1_prediction),
+        v1_colours,
+    )
+
+    gwfss_colours = {
+        "wheat head": (50, 255, 132),
+        "wheat stem": (50, 132, 255),
+        "wheat leaf": (214, 255, 50),
+    }
+    symptom_colours = {
+        "green wheat spikelet": (0, 170, 0),
+        "bleached wheat spikelet": (0, 255, 255),
+        "black spotted wheat spikelet": (170, 85, 255),
+        "brown wheat spikelet": (0, 170, 170),
+        "blackened wheat spikelet": (70, 130, 255),
+    }
+
+    sem_gwfss = tint(
+        np.asarray(gwfss4).astype(np.float32),
+        prediction_masks(recorded["gwfss4_semantic"]),
+        gwfss_colours,
+    )
+    inst_gwfss = instance_overlay(
+        gwfss4, _decoded_objects(recorded["gwfss4_instance"]), (50, 255, 132)
+    )
+    sem_gwhs = tint(
+        np.asarray(gwhs9).astype(np.float32),
+        prediction_masks(recorded["gwhs9_semantic"]),
+        symptom_colours,
+    )
+    del gwhs0  # recorded gwhs0 instance fixture stays in sprout2-predictions.json
+
+    inst_gwfss_count = len(recorded["gwfss4_instance"]["objects"])
+    save(
+        figure(
+            (panel(v1_gwfss, 420, 420), "v1 (sprout-l) — gwfss", "MODEL"),
+            (panel(sem_gwfss, 420, 420), "v2 semantic — gwfss", "MODEL"),
+            (panel(inst_gwfss, 420, 420), f"v2 instance — {inst_gwfss_count} heads", "MODEL"),
+            (panel(sem_gwhs, 420, 420), "v2 semantic — gwhs", "MODEL"),
+            columns=2,
+        ),
+        MODELS / "sprout-tasks.jpg",
+    )
 
 
 def principal_colours(grid: np.ndarray) -> np.ndarray:

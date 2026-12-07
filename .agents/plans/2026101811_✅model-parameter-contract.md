@@ -227,7 +227,7 @@ than quietly dropped.
 
 The fixture, fixed by the user so results are comparable across runs:
 
-**Where it runs: `labpc`, the local 3090, against the updated image — never through the pool.** The
+**Where it runs: `a workstation`, the local 3090, against the updated image — never through the pool.** The
 gateway routes without caring which card answers, which is right in production and wrong as a
 measuring instrument: a run through the pool mixes a 4090 and a 5090 into one table, and the numbers
 this matrix turns on — does a negative point change the answer, does 640 agree with 1008 — are
@@ -295,7 +295,7 @@ the pointer and the reason.
 `points` a shape hint. The 66 tests in `test_models_surface.py` include fifteen new ones, one per
 refusal and one per relay.
 
-**P2 — done (2026-10-18), on labpc's 3090 against the updated image and not through the pool.** The
+**P2 — done (2026-10-18), on a workstation's 3090 against the updated image and not through the pool.** The
 four generations above, the point subclass (D10), one processor per size, the conditional `category`,
 the warning, the typed declaration — then the matrix in `tests/prompts.py`. The declaration is
 written from its results, and the results corrected the plan twice (D11: patch 14, a construction-time

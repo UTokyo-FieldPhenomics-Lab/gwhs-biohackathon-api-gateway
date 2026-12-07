@@ -81,13 +81,13 @@ Two more changes were decided after seeing the heatmap on a real photograph:
 
 Submodule `8072ffc`, parent `ae2a3c0`; the gateway host runs the second.
 
-- **`homepc-4090` and `lab-5090` rebuilt from a source archive**, not from a git checkout: `git archive
+- **`a home 4090` and `a laboratory 5090` rebuilt from a source archive**, not from a git checkout: `git archive
   -o build/tasselnetv4-<sha>.zip HEAD:tasselnetv4` in `models/`, `scp`, then `docker build` on the
   machine — the weights layer is cached there, so only the code layers rebuilt. The WSL distro on the
   5090 has no `unzip`; `python3 -m zipfile -e <zip> <dir>` did it. Both were restarted by reading
   `BACKEND_TOKEN` and `TNV4_MACHINE` out of the old container's own environment, so the run line keeps
   the values it had rather than a value copied from somewhere else.
-- **`lab-3090` is still the CPU container** (labelled with the workstation's host name): the driver
+- **`a laboratory 3090` is still the CPU container** (labelled with the workstation's host name): the driver
   mismatch above is unchanged, so this is the one row of the plan's S5 not done. It answers the
   public API at about 0.25 s, slower than a GPU but not a demo problem; it needs a reboot to become
   a 3090 backend again.
@@ -95,14 +95,14 @@ Submodule `8072ffc`, parent `ae2a3c0`; the gateway host runs the second.
   stored before this change has no `density`, and the store is disposable by design.
 - **Public check** (`POST /models/tasselnetv4/predict?boxes=…` on `gwfss` row 0): `count` 6.94,
   `density.size` `[23, 23]`, 529 cells summing to 7.03 (three-decimal rounding over 529 cells), no
-  `points`, `computed_by.machine = homepc-4090`. Five calls over rows 2–6 on `homepc-4090` answered in
+  `points`, `computed_by.machine = a home 4090`. Five calls over rows 2–6 on `a home 4090` answered in
   0.30 s each.
 
 Two things a later session should know:
 
 - **`docs/scripts/fixtures/model-directory.json` now records the container's label** in `tasselnetv4`'s
   machine list, because that is what the live API answered. Nothing renders the machine list — the
-  generated tables read `parameters` only — but re-record the fixture once `lab-3090` is back on its
+  generated tables read `parameters` only — but re-record the fixture once `a laboratory 3090` is back on its
   card, so the tracked file names the machine the pool's inventory names.
 - **`make_models.py`'s docstring advertises `--check`, and the parser has no such flag.** Pre-existing,
   found while refreshing: the script writes and reports "already current" per page, which is the same
@@ -110,11 +110,11 @@ Two things a later session should know:
 
 ## The workstation's container is GPU-configured but not running (2026-10-30 18:4x)
 
-Told to put `lab-3090` back on the card even though the machine was about to lose power, the CPU
+Told to put `a laboratory 3090` back on the card even though the machine was about to lose power, the CPU
 container was removed and the GPU run line created in its place:
 
     docker run -d --gpus all --restart unless-stopped -p 12713:12711 \
-      -e BACKEND_TOKEN=… -e TNV4_MACHINE=lab-3090 --name tasselnetv4 tasselnetv4
+      -e BACKEND_TOKEN=… -e TNV4_MACHINE=a laboratory 3090 --name tasselnetv4 tasselnetv4
 
 It sits in **`Created`**, because the prestart hook still fails (`nvml error: driver/library version
 mismatch`), and with no process listening on `12713` the pool serves `tasselnetv4` from two machines.
@@ -128,7 +128,7 @@ directory no longer exists, and the 610.57.04 module is only in memory. `/lib/mo
 
 Whether Docker starts a container that has never run is not something this session verified. After
 the boot, check `docker ps --filter name=tasselnetv4`; one `docker start tasselnetv4` settles it, and
-`computed_by.machine` should read `lab-3090` (not the container label) in the next public answer.
+`computed_by.machine` should read `a laboratory 3090` (not the container label) in the next public answer.
 
 ## Failure record
 
@@ -144,7 +144,7 @@ the boot, check `docker ps --filter name=tasselnetv4`; one `docker start tasseln
   driver/library version mismatch` until the machine reboots. The local demo ran on CPU meanwhile,
   with a stub `nvidia-smi` bind-mounted at `/usr/local/bin/nvidia-smi` (it exits 0 with no output, so
   `check_budget` reports "the driver did not report a card" and starts). The container was labelled
-  the workstation's host name as its label for that reason; the public API's `lab-3090` row answered
+  the workstation's host name as its label for that reason; the public API's `a laboratory 3090` row answered
   from it until reboot.
 - **The vendored model prints every parameter name in `__init__`**
   (`vendor/models/local_count_multihead/...:98`), so a container's log opens with ~300 lines of key
@@ -152,7 +152,7 @@ the boot, check `docker ps --filter name=tasselnetv4`; one `docker start tasseln
 
 ## Still open
 
-- Deploying the rebuilt image to `homepc-4090`, `lab-5090` and `gwhs-host` (S5 of the plan), and
+- Deploying the rebuilt image to `a home 4090`, `a laboratory 5090` and `gwhs-host` (S5 of the plan), and
   restoring this workstation's GPU container after a reboot.
 - The docs model page for `tasselnetv4`, and PAC-Somalia presets on `/play` (`yicib` 56→54.9,
   `talal` 42→45.3, `mir_qalooc` 69→68.9 are the good ones; `salaamuko` over-counts by about 15).

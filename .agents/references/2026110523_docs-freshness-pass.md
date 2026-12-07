@@ -14,7 +14,7 @@ Checked with a key from the local token pool; no value is recorded here.
   answered `404 not_found`, which is what the `gwhs` page now says.
 - `GET /models` returned 13 ids: `sam3.1-meta`, `wevisone-vl-4b`, `internvl-u`, three Nano Banana
   ids, two YOLO26 ids, two DINOv3 ids, `gwfss-segformer-b4`, `sprout-l-gwfss` and `tasselnetv4`.
-- `GET /pool` reported `lab-3090`, `lab-5090`, `dgx-v100` and `vertex-global` alive. `lab-3090`'s
+- `GET /pool` reported `a laboratory 3090`, `a laboratory 5090`, `a V100 station` and `vertex-global` alive. `a laboratory 3090`'s
   row listed seven models and no `tasselnetv4`; `vertex-global` was serving all three Nano Banana
   ids. Two other hosts answered under URL keys rather than aliases, were down (`refused` and
   `timeout at connect`), and are recorded as such in `backend-pool.md`.
@@ -37,7 +37,7 @@ Checked with a key from the local token pool; no value is recorded here.
   observation. `deploy/README.md` describes the full indices, and
   `deploy/gpu-backends-local.md` now lists ports `12716`, `12719` and `12720`.
 - **Quickstart.** `record_notebook.py` ran 11 cells and wrote 2 pictures; the recorded rows are now
-  1096 and 6512. The answer's `computed_by.machine` changed from `lab-5090` to `lab-3090` because
+  1096 and 6512. The answer's `computed_by.machine` changed from `a laboratory 5090` to `a laboratory 3090` because
   routing chose the other card that call, not because the page was edited.
 
 ## Verification

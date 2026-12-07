@@ -139,7 +139,7 @@ The prose arrives in `answer`, the picture in `image`:
     "data": "iVBORw0KGgoAAAANSUhEUgAA…"
   },
   "resolution_used": 768,
-  "computed_by": {"machine": "homepc-4090", "gpu": "NVIDIA GeForce RTX 4090"}
+  "computed_by": {"machine": "vast-pro6000", "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"}
 }
 ```
 

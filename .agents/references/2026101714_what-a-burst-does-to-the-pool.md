@@ -1,7 +1,7 @@
 # What a burst does to the pool
 
 Measured 2026-10-17 on the deployed gateway (`biohackathon-api-server`, `eu-central-1`) with three
-backends serving `sam3.1-meta`: `lab-5090`, `lab-3090`, `homepc-4090`. `homepc` was added as the
+backends serving `sam3.1-meta`: `a laboratory 5090`, `a laboratory 3090`, `a home 4090`. `homepc` was added as the
 third entry of `models.json` for the test and stayed.
 
 The question was whether the pool needs a queue and a load balancer. It needed neither: it needed one
@@ -167,9 +167,9 @@ measured from the gateway host over one reused connection each, against a 512² 
 
 | Machine | First call | Warm median |
 |---|---|---|
-| `lab-5090` | 0.774 s | 0.408 s |
-| `lab-3090` | 0.749 s | 0.458 s |
-| `homepc-4090` | 0.641 s | 0.363 s |
+| `a laboratory 5090` | 0.774 s | 0.408 s |
+| `a laboratory 3090` | 0.749 s | 0.458 s |
+| `a home 4090` | 0.641 s | 0.363 s |
 
 **A prediction this corrected.** The gap between one call at a time (0.65–0.96 s) and the marginal
 cost under concurrency (0.13–0.21 s) had been read as the container's handshake, so pooling was

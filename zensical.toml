@@ -70,7 +70,7 @@ nav = [
       ] },
       { "Specialized models" = [
           { "gwfss-segformer-b4" = "models/gwfss-segformer-b4.md" },
-          { "SPROUT-L" = "models/sprout-l-gwfss.md" },
+          { "SPROUT" = "models/sprout.md" },
           { "tasselnetv4" = "models/tasselnetv4.md" },
       ] },
   ] },

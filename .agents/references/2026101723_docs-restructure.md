@@ -87,10 +87,10 @@ buttons live.
 
 ## Live facts this page set in prose
 
-`GET /models` on 17 October 2026 reported **three** backends — `lab-5090`, `lab-3090`, and
-`homepc-4090`, all answering `sam3.1-meta` — so the pool table on `models/index.md` lists three rows,
+`GET /models` on 17 October 2026 reported **three** backends — `a laboratory 5090`, `a laboratory 3090`, and
+`a home 4090`, all answering `sam3.1-meta` — so the pool table on `models/index.md` lists three rows,
 and `rules/backend-pool.md` stopped saying the gateway does not route to the home machine. The
-predictions in the notebook came back from `lab-5090`, which is why its `area` (173,716) is the
+predictions in the notebook came back from `a laboratory 5090`, which is why its `area` (173,716) is the
 `gwhs-temp` row-0 figure from that card rather than the 3090's 173,777 quoted on the model page: one
 answer is one machine's answer, and `computed_by` is where that is written down.
 
@@ -112,7 +112,7 @@ executes JavaScript, and the page's own decoder guard sits inside the script tha
   it, and the numbers in the caption share one source. `example-prediction.json` moved to
   `clients/fixtures/`: only tests read it now, so it is no longer published.
 - **A call we know works** took its place: `gwfss` row 4, `prompt="wheat head"`,
-  `confidence_threshold=0.25` → 18 objects, `Σ mask = Σ area = 109,419 px`, answered by `lab-3090`.
+  `confidence_threshold=0.25` → 18 objects, `Σ mask = Σ area = 109,419 px`, answered by `a laboratory 3090`.
   That is a test case a participant can run against their own setup.
 - **Fixed where it mattered.** `/play` loads the client as `type="module"` (three tags, in document
   order, so the decoder has run before the page draws); `api_key.js` publishes its store through

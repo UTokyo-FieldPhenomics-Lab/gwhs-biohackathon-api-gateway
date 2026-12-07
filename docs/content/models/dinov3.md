@@ -232,7 +232,7 @@ other picture's cell.
 
 ### Speed
 
-Measured on `lab-3090`, bfloat16, one image per call:
+Measured on an NVIDIA GeForce RTX 3090, bfloat16, one image per call:
 
 | metric | `dinov3-vitl16` | `dinov3-vith16plus` |
 |---|---|---|

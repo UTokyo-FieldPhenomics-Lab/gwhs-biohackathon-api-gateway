@@ -142,6 +142,36 @@
     // learning a second set of colours. It does not take the landing slot: a first-time reader
     // should meet the checkpoint with the published evaluation.
     "sprout-l-gwfss": {geometry: false, legend: true},
+    "sprout2-semantic": {
+      geometry: false,
+      legend: true,
+      examples: [
+        {
+          label: "gwfss organs",
+          dataset: "gwfss",
+          row: 4,
+          params: {prompt: "wheat head, wheat leaf, wheat stem"},
+        },
+        {
+          label: "gwhs symptoms",
+          dataset: "gwhs-temp",
+          row: 9,
+          params: {
+            prompt: (
+              "green wheat spikelet, bleached wheat spikelet, black spotted wheat spikelet, " +
+              "brown wheat spikelet, blackened wheat spikelet"
+            ),
+          },
+        },
+      ],
+    },
+    "sprout2-instance": {
+      legend: true,
+      examples: [
+        {label: "wheat heads", dataset: "gwfss", row: 4, params: {prompt: "wheat head"}},
+        {label: "spikelets", dataset: "gwhs-temp", row: 0, params: {prompt: "wheat spikelet"}},
+      ],
+    },
     // A backbone has no objects and no mask; what it publishes is the grid its `results` eye draws.
     // `results` is the layer for a model's pixel output, whatever shape it takes: a feature grid
     // tinted over the photograph, or a picture that replaces it. The eye is hidden again for every

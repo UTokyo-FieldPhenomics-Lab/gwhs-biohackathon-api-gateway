@@ -3,8 +3,7 @@
 Date: 2026-10-27. Topic: bringing up the first backend on rented AWS compute, what it cost in wall
 clock and dollars, and why the artifact is now a base image plus a digest rather than a machine.
 
-Procedure as it stands: [`../../deploy/gpu-backends-aws.md`](../../deploy/gpu-backends-aws.md). The
-on-prem half is [`../../deploy/gpu-backends-local.md`](../../deploy/gpu-backends-local.md).
+Procedure as it stands: [`../../deploy/gpu-backends-aws.md`](../../deploy/gpu-backends-aws.md).
 
 ## What the account held when this started
 
@@ -79,14 +78,14 @@ From the gateway host, over the VPC private address, never from the instance its
 one real prediction through the gateway whose `computed_by` named the rented machine.
 
 `GET /models` then read `backends_up: 3` for `sam3.1-meta` — the rented one plus two laboratory
-machines, with `homepc-4090` having dropped out of that model's list. That is the arithmetic worth
+machines, with `a home 4090` having dropped out of that model's list. That is the arithmetic worth
 remembering: `backends_up` counts declarations, so a count that does not match the expected machines
 means a probe found one *and* lost another, never that a new one failed to appear.
 
 ## What this changed in the repository
 
-- `deploy/gpu-backends.md` split into `gpu-backends-local.md` and `gpu-backends-aws.md`: one machine
-  you keep and one you throw away have different lifecycles, and a single file was carrying both.
+- `deploy/gpu-backends.md` split into two files, one for a machine you keep and one for a machine
+  you throw away, because the two have different lifecycles and a single file was carrying both.
 - `rules/backend-pool.md`'s rented row changed from *not created* to an alias with a base image and a
   digest, and its rule from "do not assume that path exists" to "it exists, and no instance runs by
   default".
@@ -196,7 +195,7 @@ A launch from that version served both: `/health` 200 on both ports, `computed_b
 on both, and through the gateway `gwfss` rows 1 and 2 answered in 0.74 s and 0.21 s on the T4.
 
 One routing detail worth keeping: the first `gwfss` request after a gateway restart went to
-`homepc-4090`, not the rented machine, even though the rented one was first in `models.json`. The
+`a home 4090`, not the rented machine, even though the rented one was first in `models.json`. The
 gateway was twelve seconds old and the new backend had not been probed yet — `models.json` order is a
 preference among *known* backends, and a backend becomes known on the probe clock, not on the file.
 
@@ -263,8 +262,7 @@ the whole image. `internvl-u` took 18 min 42 s from this workstation's 30 MB/s u
 
 - **`df -h /` does not say where Docker stores anything.** This workstation's root volume showed
   40 GB free and the build was moved to the DGX for that reason; its `data-root` is
-  `/home/<user>/d/DockerCache/docker` with **281 GB** free, which §2.1 of
-  [`gpu-backends-local.md`](../../deploy/gpu-backends-local.md) had already recorded as this
+  `/home/<user>/d/DockerCache/docker` with **281 GB** free, which had already been recorded as this
   machine's arrangement. Ask `docker info --format '{{.DockerRootDir}}'` before deciding a machine
   cannot hold an image.
 - **The DGX's push was abandoned on a bad number.** 583 KB/s was a ten-second sample of

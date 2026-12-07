@@ -28,7 +28,7 @@ Three exemplar boxes drawn on `gwhd` row 4, the paper's setting:
 ```
 
 Measured through the public API before it was written into the preset:
-`count 41.44`, `density.size [23,23]`, answered by `homepc-4090`. That is the number a reader sees
+`count 41.44`, `density.size [23,23]`, answered by `a home 4090`. That is the number a reader sees
 after one click, which is the point of a chip.
 
 ## The bug the example found
