@@ -32,8 +32,9 @@ Dataset bytes bypass the gateway: it returns public URLs resolved from the index
 is the exception: multipart bodies are temporarily spooled and forwarded, never published or kept
 as dataset objects. The gateway resolves `(dataset, row)` by lookup, not by building paths from
 client input. A row is absolute within a pinned upstream revision; filtered positions are cursors.
-Dataset ids are `gwhd`, `gwfss`, development sample `gwhs-temp`, and `gwhs` when its full release is
-pinned. Replacing an index requires a gateway restart; changing the token pool does not.
+Dataset ids are `gwhd`, `gwfss`, `gwhs` and the development sample `gwhs-temp`. `gwhs` is served from
+a restricted prefix through signed URLs; the others are public. Replacing an index requires a gateway
+restart; changing the token pool does not.
 
 Model containers and weights belong to the private `models/` submodule. A public clone skips it,
 and this repository builds and tests without it. See [the submodule rules](.agents/rules/models.md).

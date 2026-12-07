@@ -294,9 +294,9 @@ container, because a backend left on the old value answers `401` and takes its w
 it; the rule and the one-request probe are in [`gpu-backends-aws.md`](gpu-backends-aws.md).
 There is no second copy anywhere, and the value never enters the repository.
 
-**What `index/` holds today:** `gwhd.db` and `gwfss.db` are the full sets, published on 2026-11-03;
-`gwhs-temp.db` is the ten-row development sample. `gwhs` has no index until its annotation is
-released. A republish writes the same files, and the service picks them up on its next restart.
+**What `index/` holds today:** `gwhd.db`, `gwfss.db` and `gwhs.db` are the full sets; `gwhs-temp.db`
+is the ten-row development sample. A republish writes the same files, and the service picks them up
+on its next restart.
 `InaccessiblePaths=` names the whole `publish/` directory rather than individual files, so a file added
 there later is excluded by default — and it is created up front because systemd refuses a unit whose
 excluded path does not exist.

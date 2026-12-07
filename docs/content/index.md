@@ -32,17 +32,15 @@ curl -s -H "X-API-Key: $KEY" "$API/datasets"
 ```
 
 A JSON object with a `datasets` list means you are in. `401` means the key is wrong or missing; the
-[status table](api/http/index.md#refusals) names every refusal. `gwhd` and `gwfss` answer every
-published image; `gwhs` is not served until its annotation is released, and `gwhs-temp` is the
-development sample.
+[status table](api/http/index.md#refusals) names every refusal. `gwhd`, `gwfss`, `gwhs` and the
+development sample `gwhs-temp` all answer; a `gwhs` image address is signed and expires.
 
 The same call from a client is `client.datasets()`.
 
 ## What you can get
 
-- **Datasets** — `gwhd` (head boxes) and `gwfss` (organ masks) are published in full; `gwhs` (one
-  mask per spikelet) follows its annotation release. Each image is addressed as `(dataset, row)`. →
-  [Datasets](datasets/index.md)
+- **Datasets** — `gwhd` (head boxes), `gwfss` (organ masks) and `gwhs` (one mask per spikelet) are
+  published in full; each image is addressed as `(dataset, row)`. → [Datasets](datasets/index.md)
 - **Nine models, fifteen ids** — segmentation from text, boxes or points; semantic organ masks;
   counting; feature backbones; prose and picture answers; hosted image generation. →
   [Models](models/index.md)

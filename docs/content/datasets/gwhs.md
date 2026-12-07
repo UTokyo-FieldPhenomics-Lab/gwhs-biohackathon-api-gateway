@@ -1,9 +1,11 @@
 # `gwhs` — Global Wheat Head Segmentation
 
 Each image is a single wheat ear and carries **one object per spikelet**: a box, a COCO RLE mask, an
-area and its attributes. The full annotation is not published yet; `gwhs-temp` is the ten-image
-development sample with the same schema, and it is what this page uses for its figures and examples. The released
-`gwhs` is CC-BY-4.0; the sample's card declares no licence.
+area and its attributes. The released set is 3,600 images in one `train` split, and its objects sit
+behind a prefix the distribution serves only through the short-lived signed URLs the API returns.
+`gwhs-temp` is the ten-image development sample with the same schema, and the figures on this page
+were drawn from it. The released `gwhs` is CC-BY-4.0; the sample's card declares no licence, so it is
+development only.
 
 ## At a glance
 
@@ -11,17 +13,17 @@ development sample with the same schema, and it is what this page uses for its f
 |---|---|
 | Task | spikelet instance segmentation |
 | One image carries | objects: box, RLE mask, area, attributes |
-| Images | pending the full annotation; `gwhs-temp` has 10 |
-| Splits | pending; the sample is `train` |
-| Image | varies; sample image 0 is 592×2509 |
+| Images | 3,600 |
+| Splits | `train` |
+| Image | varies; the sample's image 0 is 592×2509 |
 | Annotation | objects with `bbox`, `rle`, `area`, `attributes`; image tags |
-| Licence | [CC-BY-4.0](#references) for `gwhs`; the sample declares none |
-| Status | not served; `gwhs-temp` is development only |
+| Licence | [CC-BY-4.0](#references) |
+| Status | published; image addresses are signed and expire |
 
 ![One instance image: the image, its boxes, and the decoded masks](../static/images/datasets/gwhs-row0-annotation.jpg)
 
-The figure is an image from `gwhs-temp`: a crop of a 592×2509 photograph of one ear, 24 objects, each with
-a box and the mask its geometry decodes to.
+The figure is image 0 of the development sample: a crop of a 592×2509 photograph of one ear, 24
+objects, each with a box and the mask its geometry decodes to.
 
 ## When to use it
 
@@ -33,56 +35,57 @@ a box and the mask its geometry decodes to.
 
 **Not for**
 
-- **A call today.** `gwhs` is not in `GET /datasets`; a call for one of its images answers `404`.
 - **A canopy.** The images are single ears on a desk, not in-field plots; use [`gwfss`](gwfss.md) for
   organ pixels or [`gwhd`](gwhd.md) for head boxes.
-- **A released sample.** `gwhs-temp` is for development, declares no licence, and has ten images.
+- **A held-out benchmark.** The release is one `train` split, so a score measured on it is a training
+  score. `gwhs-temp` is ten images for development and even less of a benchmark.
 
 **Limits**
 
-- The full annotation, its image count and its splits are pending.
-- The sample is ten images; do not use it for a benchmark or a published result.
-- The sample's card declares no licence; the released `gwhs` is CC-BY-4.0.
+- One `train` split; the release publishes no validation or test split.
+- An image address is a signed URL with a fifteen-minute lifetime. Fetch the address the API returned;
+  a `403` means it has expired, so ask for the row again.
+- The sample is ten images; do not use it for a published result.
 
 ## Get one image
 
 With the client from [Clients](../api/clients/index.md) set up, or the `API` and `KEY` variables from
-[Raw HTTP](../api/http/index.md#five-calls). The full `gwhs` is not served; this call uses
-`gwhs-temp`:
+[Raw HTTP](../api/http/index.md#five-calls). The returned `image_url` is a signed address; the client
+fetches it as it came back, so nothing in your code changes.
 
 === "Python"
 
     ```python
-    row = client.image("gwhs-temp", 0)
+    row = client.image("gwhs", 0)
     ```
 
 === "JavaScript"
 
     ```js
-    const row = await client.image("gwhs-temp", 0);
+    const row = await client.image("gwhs", 0);
     ```
 
 === "Java"
 
     ```java
-    Map<String, Object> row = client.image("gwhs-temp", 0);
+    Map<String, Object> row = client.image("gwhs", 0);
     ```
 
 === "HTTP"
 
     ```bash
-    curl -s -H "X-API-Key: $KEY" "$API/datasets/gwhs-temp/images/0"
+    curl -s -H "X-API-Key: $KEY" "$API/datasets/gwhs/images/0"
     ```
 
 ## What one image holds
 
 An image's record carries the shared envelope — dataset, `row`, split, `width`, `height`, `image_url` —
-plus `objects` and its tags. One object of `gwhs-temp` image 0 (`row` 0):
+plus `objects` and its tags. One object of `gwhs` image 0 (`row` 0):
 
 ```json
-{ "idx": 0, "category": "spikelet_-_side1", "bbox": [231.0, 923.0, 126.0, 162.0],
-  "area": 12074.0, "attributes": ["Green-Spikelet"],
-  "rle": { "size": [2509, 592], "counts": "Zofa05S…" } }
+{ "idx": 0, "category": "spikelet _-_underdeveloped_side1", "bbox": [997.0, 1531.0, 52.0, 83.0],
+  "area": 2096.0, "attributes": ["Green-Spikelet"],
+  "rle": { "size": [1834, 1856], "counts": "bTkg15Ri17…" } }
 ```
 
 Every object carries a box, a **run-length mask**, an area, and its attributes. Where `gwhd` returns
@@ -107,7 +110,7 @@ What the client hands you differs only in the container:
 
     ```python
     mask = row["objects"][0]["mask"]        # numpy.ndarray, (height, width), bool
-    print(mask.sum())                       # 12074
+    print(mask.sum())                       # 2096
     ```
 
 === "JavaScript"

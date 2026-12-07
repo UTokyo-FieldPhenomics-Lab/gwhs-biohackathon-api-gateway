@@ -20,8 +20,8 @@ before a call you have not made before; the API is the authority.
 - `GET /models/<id>` — one model's parameters and machines.
 - `GET /openapi.json` — the full contract.
 
-Do not hardcode row counts or model lists; the API changes. `gwhs` is not served yet; use
-`gwhs-temp` for a development row. `gwhd` and `gwfss` are published in full.
+Do not hardcode row counts or model lists; the API changes. All four ids are served: `gwhs` is the
+released annotation, and `gwhs-temp` is its ten-image development sample.
 
 ## Read next
 
@@ -97,8 +97,9 @@ JavaScript: `global-wheat.js` plus `.web.js`/`.node.js`; Java: `GlobalWheat.java
 - Print or transmit the key anywhere except `api.global-wheat.com`.
 - Call `generate` without the user's consent; it spends credits.
 - Invent a row, a dataset or a parameter; use `GET /datasets` and `GET /models/<id>`.
-- Build a `data.*` URL from client input; use the `image_url`/`mask_url` the API returned.
-- Use `gwhs`; it answers `404` until its annotation is released.
+- Build a `data.*` URL from client input; use the `image_url`/`mask_url` the API returned. A
+  `gwhs` address is a short-lived signed URL: fetch it as it came back, and ask for the row again
+  when the distribution answers `403`.
 
 ## Limits and failures
 

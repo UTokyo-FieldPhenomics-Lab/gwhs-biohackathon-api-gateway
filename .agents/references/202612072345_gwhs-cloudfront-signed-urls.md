@@ -80,12 +80,37 @@ End to end on the host, once `gwhs` is published: a signed `.../gwhs/images/0000
 `200`, the same URL without its query string answers `403`, and `.../gwhd/images/00000000.jpg` still
 answers `200`.
 
+## The release, later the same day
+
+The operator authorised distribution under the card's `cc-by-4.0`. The pin is
+`GlobalWheat/GWHS_v1.0@afb80cbb7bd74196ef9400f9413e8d3f80257fe1` — private, not gated, sixteen
+`data/train-00000-of-00016.parquet` shards, 4.86 GB, 3,600 rows, one `train` split.
+
+- `fetch --dataset gwhs` — sixteen files, 225 rows each; the cache grew to 6.3 GB on a 40 GB root.
+- `publish --limit 10` — `10 uploaded, 0 skipped`, 220 objects: the rehearsal, and the first proof
+  that CloudFront accepts this host's signatures.
+- `publish` — `3590 uploaded, 10 skipped`; the index now reads `rows 3600, objects 70077`.
+
+Verified through the gateway after a restart:
+
+```
+GET /datasets                 gwhs 3600
+GET /datasets/gwhs            rows 3600, splits {train: 3600}, licence cc-by-4.0
+rows 0, 1799, 3599            signed 200, bare 403
+row 3600                      404
+GET /datasets/gwhs/images/0   without a key, 401
+gwhd/images/00000000.jpg      200
+```
+
+The read token is at `/home/admin/.cache/huggingface/token`, mode 0600, owned by the service user.
+It was issued for this release alone and is the operator's to revoke; nothing else on the host reads
+it and `fetch` is not needed again unless the upstream revision changes.
+
 ## Still open
 
-- `datasets/sources.yaml` has `gwhs.upstream: null`. Pinning the released revision, `fetch`,
-  `publish --dataset gwhs --bucket …`, then a restart is the remaining cutover
-  (`202611030745_full-gwhd-and-gwfss-published.md` for the shape of that run).
-- The participant site and the agent skill still say `gwhs` is not served; that pass lands with the
-  publish.
-- A replacement host regenerates the key pair and swaps the public key in the key group. Keeping a
-  copy of the private key off-host saves that CloudFront edit but is not required.
+- The quickstart's recorded `datasets()` output still lists three ids, because the recorder is the
+  only writer of that region (`docs/scripts/record_notebook.py`, needs a key).
+- The dataset page's two figures are still drawn from `gwhs-temp` image 0 and the captions now say
+  so; a figure of the released row 0 is a `make_figures.py` change, not a caption edit.
+- The participant site, the agent skill, the data layout, the deploy runbook and the README were
+  updated in the same release commit.

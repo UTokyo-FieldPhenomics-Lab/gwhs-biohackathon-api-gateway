@@ -4,9 +4,9 @@ An image is addressed as `(dataset, row)`. `row` is the image's position in the 
 upstream revision — the API's name for which image, not a stable id: it repeats across datasets, and a
 new revision can renumber it.
 
-Two datasets are published in full: `gwhd` and `gwfss` answer every image. `gwhs` is not served until
-its full annotation is released; `gwhs-temp` is the ten-image development sample of it, with the same
-schema.
+Two datasets are published in full: `gwhd` and `gwfss` answer every image. `gwhs` is the released
+spikelet annotation — 3,600 images whose addresses are signed — and `gwhs-temp` is the ten-image
+development sample of it, with the same schema.
 
 ## At a glance
 
@@ -14,21 +14,22 @@ schema.
 |---|---|---|---|---|---|
 | [`gwhd`](gwhd.md) | head detection | one box per head | 6,512 | CC-BY-4.0 | published |
 | [`gwfss`](gwfss.md) | organ segmentation | one palette mask | 1,096 | CC-BY-4.0 | published |
-| [`gwhs`](gwhs.md) | spikelet segmentation | objects (box, RLE, attributes) | pending | CC-BY-4.0 | not served |
+| [`gwhs`](gwhs.md) | spikelet segmentation | objects (box, RLE, attributes) | 3,600 | CC-BY-4.0 | published, signed URLs |
 | [`gwhs-temp`](gwhs.md) | `gwhs` sample | the same schema, ten images | 10 | none declared | development only |
 
-`gwhs` appears here because its contract is fixed; it is not in `GET /datasets` until the annotation
-is released, so a call for one of its images answers `404`. `gwhs-temp` is the callable stand-in: same
-schema, ten images, and not a released dataset.
+`gwhs` is in `GET /datasets` like the other released sets; its objects live under a prefix the
+distribution serves only through the short-lived signed URLs the API returns, so an address you
+built yourself answers `403`. `gwhs-temp` remains the callable stand-in for development: same schema,
+ten images, and not a released dataset.
 
 ## Which one
 
 - **Boxes around heads** → `gwhd`. Counting, density, detection — the classic task.
 - **Organ pixels** → `gwfss`. One mask image, one colour per class; split it and every pixel has a
   label.
-- **One object per spikelet** → `gwhs` once its annotation is released. A box *and* a mask *and*
-  attributes per spike, so counts and sizes per ear become possible.
-- **The same schema today** → `gwhs-temp`. Ten images for development; its card declares no licence, so
+- **One object per spikelet** → `gwhs`. A box *and* a mask *and* attributes per spike, so counts and
+  sizes per ear become possible.
+- **The same schema on ten images** → `gwhs-temp`, for development; its card declares no licence, so
   do not treat it as a released dataset.
 
 ## What one image holds

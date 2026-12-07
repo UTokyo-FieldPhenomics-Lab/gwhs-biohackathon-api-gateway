@@ -49,8 +49,7 @@ javac GlobalWheat.java Main.java
 java Main
 ```
 
-`gwhs-temp` is the development sample of `gwhs`, so this call works before the full annotation is
-released. On your own photograph, use `predict_file("sam3.1-meta", new java.io.File("photo.jpg"),
+`gwhs-temp` is the ten-image development sample of `gwhs`; the released set takes the same call. On your own photograph, use `predict_file("sam3.1-meta", new java.io.File("photo.jpg"),
 Map.of("prompt", "wheat head"), true)`.
 
 ## Pass model parameters

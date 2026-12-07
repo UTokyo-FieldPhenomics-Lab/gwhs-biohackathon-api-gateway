@@ -33,8 +33,8 @@ The highlighted one is the image's first object.
 **Not for**
 
 - **Organ masks.** There is no `mask_url` and no RLE; use [`gwfss`](gwfss.md) for pixels.
-- **Spikelets.** One box is one head, not one spikelet; use [`gwhs`](gwhs.md) when its annotation is
-  released.
+- **Spikelets.** One box is one head, not one spikelet; use [`gwhs`](gwhs.md) for one object per
+  spikelet.
 - **A second class.** Every box is category `"0"`; the upstream names no head class.
 
 **Limits**

@@ -70,9 +70,9 @@ client = global_wheat.Client()
 ## 2. Datasets
 
 An image is addressed as `(dataset, row)`. `row` is the image's position in the dataset's pinned
-revision — the API's name for which image, not a stable id. `gwhd` and `gwfss` are published in full;
-`gwhs` is not served until its annotation is released, and `gwhs-temp` is the ten-image sample with
-the same schema.
+revision — the API's name for which image, not a stable id. `gwhd`, `gwfss` and `gwhs` are published
+in full; `gwhs-temp` is the ten-image sample with the same schema, which is why the calls below use
+it.
 
 ### What is there
 
@@ -493,7 +493,8 @@ answer.
 | [`yolo26-seg-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-seg-ultralytics", "photo.jpg")` | COCO boxes and masks; empty on a wheat image |
 | [Nano Banana](../models/nano-banana.md) — `nano-banana-2.1` · `nano-banana-2` · `nano-banana-pro` | `client.generate("nano-banana-2.1", prompt="a wheat field at golden hour", aspect_ratio="16:9", image_size="1K")` | a picture in `image`; the same call with either other id |
 
-`gwhs-temp` is the development sample; `gwhs` is not served until its annotation is released. The two
+`gwhs-temp` is the ten-image development sample, so it is what the calls below use; `gwhs` answers
+the same shape for all 3,600 images, with signed image addresses. The two
 YOLO ids were trained on COCO, so a `gwhd` image answers `[]` and your own photograph is the input
 they want. The Nano Banana call spends image credits, which is why this table is not run here.
 `client.model(id)["parameters"]` lists every parameter with its bounds; the same method names reach
