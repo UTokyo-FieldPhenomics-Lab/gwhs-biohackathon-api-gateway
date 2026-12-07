@@ -394,20 +394,30 @@ body {
   align-items: baseline;
   gap: 0.15rem 0.75rem;
 }
-/* The answer in words, under the picture rather than beside it: the pane is one frame fitted whole,
-   so there is no second column to give away. A new answer opens it — a closed disclosure would hide
-   the only thing a prose model returned — and a reader who would rather look at the picture shuts it.
-   It scrolls rather than growing, because a reasoning-guided answer runs to several hundred words and
-   the frame around this page is sized to what is on screen. */
+/* The answer in words, above the picture: a prose model's result is the sentence, and the photograph
+   beneath it is what the model read. It is the caption's second row — same surface, one hairline
+   below it — because the pane is a fixed 32rem and this page reports its whole height to the frame
+   that holds it, so an answer under the picture sits past the reader's first screen. A new answer
+   opens it; a reader who would rather look at the picture shuts it, and the summary keeps its label
+   so it can be opened again. The text scrolls rather than growing, because a reasoning-guided answer
+   runs to several hundred words and the frame is sized to what is on screen. */
 #play #answer {
   margin: 0;
-  padding: 0.4rem 0.6rem;
+  padding: 0 0.6rem;
   background: var(--surface);
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+/* The label a reader presses: the length of the answer, so a closed bar still says there is one. It
+   wears the caption's grey and size, which is what keeps the bar reading as the toolbar below it
+   rather than as a second heading. */
+#play #answer summary {
+  padding: 0.4rem 0;
+  color: var(--muted);
+  font-size: 0.9em;
 }
 #play #answer p {
-  margin: 0.4rem 0 0.1rem;
-  max-height: 10rem;
+  margin: 0.1rem 0 0.5rem;
+  max-height: 8rem;
   overflow: auto;
   color: var(--ink);
   white-space: pre-wrap;

@@ -221,6 +221,13 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
 - **Fit the whole image in a fixed-height pane.** Use `rem`, not `vh`, in a height-reporting frame;
   draw boxes and labels as image-relative elements over the raster. No scrolling within an image.
   [Layout](../references/2026101622_play-page-layout-annotations-and-curl.md).
+- **Put a prose answer above the picture, as the toolbar's second row.** A prose model's result is
+  the sentence and the photograph beneath it is what the model read, so the answer cannot sit under a
+  fixed 32rem pane where this page's own reported height pushes it past the reader's first screen.
+  The disclosure's summary is the length of what it holds, so a closed bar still says an answer is
+  there, and the text scrolls inside the bar. Do not repeat that length in the caption: `#check` is
+  the status line a warning replaces, so a label written there disappears exactly when the answer is
+  the thing worth reading. [Record](../references/2026120801_play-answer-above-picture.md).
 - **Make the reference read in contract order.** Put key controls in Swagger's page-settings strip;
   declare `/health` first and make padlocks mean closed before authorization, open after, in words
   and glyphs. [Reference controls](../references/2026101522_interactive-key-in-the-reference.md).

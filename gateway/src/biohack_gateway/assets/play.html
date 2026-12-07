@@ -147,6 +147,15 @@ __PLAY_CSS__
         <a id="full" href="" target="_blank" rel="noopener" hidden>raw image ↗</a>
       </span>
     </figcaption>
+    <!-- The answer in words, above the picture: a prose model's result is the sentence, and the
+         photograph beneath it is what the model read. Below a fixed 32rem pane it also fell past the
+         reader's first screen, because this page reports its whole height to the frame that holds
+         it. The summary is the length of what it holds, so the bar says there is an answer before
+         anything is opened, and the text inside scrolls rather than growing. -->
+    <details id="answer" hidden>
+      <summary id="answer-summary">Answer</summary>
+      <p id="answer-text"></p>
+    </details>
     <div id="pane">
       <div id="stage">
         <canvas id="canvas"></canvas>
@@ -157,10 +166,6 @@ __PLAY_CSS__
       <div id="legend" hidden></div>
       <div id="watermark" hidden></div>
     </div>
-    <details id="answer" hidden>
-      <summary>Answer</summary>
-      <p id="answer-text"></p>
-    </details>
   </figure>
 
   <details id="request" hidden>

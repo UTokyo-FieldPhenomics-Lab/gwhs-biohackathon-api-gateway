@@ -2387,12 +2387,17 @@
     );
     $("response").hidden = false;
 
-    // The answer in words, if the model gave one. Opened with every new answer: a reader who asked a
-    // question should not have to find the answer behind a disclosure, and one who is done with it
-    // closes it — the state is the reader's, not the page's, so it is not reset here.
+    // The answer in words, if the model gave one. Above the picture, and its summary is how much
+    // text it holds: the bar itself is what tells a reader there is an answer to open. Opened with
+    // every new answer, because a reader who asked a question should not have to find the answer
+    // behind a disclosure; one who is done with it closes it, and that state is the reader's, not
+    // the page's, so it is not reset here.
     $("answer-text").textContent = last.text;
     $("answer").hidden = !last.text;
-    if (last.text) $("answer").open = true;
+    if (last.text) {
+      $("answer-summary").textContent = "text answer · " + last.text.length + " characters";
+      $("answer").open = true;
+    }
 
     // The caption is one line beside four view buttons, so it says the one thing worth checking —
     // that the decoded mask covers exactly the area the answer declared — in as few words as it can.
@@ -2411,15 +2416,21 @@
       $("check").classList.toggle("warn", Boolean(warning));
     } else if (last.resultError) {
       say($("check"), "picture: " + last.resultError, false);
-    } else if (last.result || last.text) {
-      // A picture or a sentence is the whole answer, so the caption says what came back rather than
-      // counting objects the model never claimed. A warning still outranks it: a clamped frame is the
-      // one thing about such an answer that the reader has to know before judging the result.
+    } else if (last.result) {
+      // A picture is the whole answer, so the caption says what came back rather than counting
+      // objects the model never claimed. A warning still outranks it: a clamped frame is the one
+      // thing about such an answer that the reader has to know before judging the result.
       const warning = last.warnings[0];
-      const fact = last.result
-        ? last.result.naturalWidth + " × " + last.result.naturalHeight + " · the model's own picture"
-        : "text answer · " + last.text.length + " characters";
-      say($("check"), warning ? warning.message : fact, null);
+      const size = last.result.naturalWidth + " × " + last.result.naturalHeight +
+        " · the model's own picture";
+      say($("check"), warning ? warning.message : size, null);
+      $("check").classList.toggle("warn", Boolean(warning));
+    } else if (last.text) {
+      // The sentence is the answer and the bar above the picture already names it and its length, so
+      // the caption does not say it twice. A warning is the exception: the bar holds the text, not
+      // the caveat that changes how the text should be read.
+      const warning = last.warnings[0];
+      say($("check"), warning ? warning.message : "", null);
       $("check").classList.toggle("warn", Boolean(warning));
     } else if (!objects.length) {
       // A counting answer has no geometry to check: the count beside this line is the answer, and

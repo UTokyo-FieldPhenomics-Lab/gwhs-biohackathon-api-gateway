@@ -5,7 +5,7 @@ your key stays on the API's own page, and the [reference](../api/reference.md) r
 origin. Pick a dataset image or drop in a photograph, choose a model and press **Run** — the answer is
 drawn on the picture, and the corner names the machine. **Examples** fills a measured call that still
 matches what the service serves; the `results` eye shows a backbone grid or a generated frame, and
-prose appears under the picture.
+prose appears in a bar above the picture, which names its length before you open it.
 
 A model that declares `boxes` or `points` takes them from the picture: draw on it, and the list beside
 the model shows what you drew. One mode group chooses add-positive, add-negative or remove, and the

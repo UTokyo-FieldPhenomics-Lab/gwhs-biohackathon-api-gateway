@@ -659,17 +659,24 @@ def test_the_model_page_offers_an_examples_chip_per_known_call(client: TestClien
     assert "declared.has(name)" in page
 
 
-def test_the_model_page_keeps_the_answer_in_its_own_bar(client: TestClient) -> None:
-    """A model that answers in words has somewhere to put them, under the picture.
+def test_the_model_page_puts_a_prose_answer_above_the_picture(client: TestClient) -> None:
+    """A model that answers in words has its answer above the picture, not under it.
 
-    A disclosure rather than a paragraph in the caption: a reasoning-guided answer runs to several
-    hundred words, and the caption is one line beside the eyes.
+    A prose model's result is the sentence, and the photograph beneath it is what the model read;
+    under a fixed 32rem pane it also fell past the reader's first screen, because this page reports
+    its whole height to the frame that holds it. So the disclosure is the caption's second row, and
+    its summary is the length of the answer — the bar is what says there is one before anything is
+    opened. A disclosure rather than a paragraph in the caption: a reasoning-guided answer runs to
+    several hundred words, and the text scrolls inside the bar.
     """
     page = client.get(PLAY_PATH).text
 
     assert 'id="answer"' in page and 'id="answer-text"' in page
+    assert page.index('id="answer"') < page.index('id="pane"'), "the answer sits above the picture"
     assert "#play #answer p" in page, "the bar is styled where the rest of the page is"
     assert '$("answer").open = true' in page, "a new answer is shown rather than hidden"
+    assert '$("answer-summary").textContent' in page, "the bar names what it holds"
+    assert page.count('"text answer · "') == 1, "the length is said once, not by the caption too"
 
 
 def test_the_model_page_takes_a_class_colour_from_the_dataset(client: TestClient) -> None:
