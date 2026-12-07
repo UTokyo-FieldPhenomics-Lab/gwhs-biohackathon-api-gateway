@@ -45,7 +45,7 @@ print(global_wheat.Client.__name__)
 
 <!-- output -->
 ``` { .text .output }
-numpy 2.5.4 | Pillow 13.0.0 | requests 2.34.2
+numpy 2.5.5 | Pillow 13.0.0 | requests 2.34.2
 Client
 ```
 <!-- /output -->
@@ -71,8 +71,7 @@ client = global_wheat.Client()
 
 An image is addressed as `(dataset, row)`. `row` is the image's position in the dataset's pinned
 revision — the API's name for which image, not a stable id. `gwhd`, `gwfss` and `gwhs` are published
-in full; `gwhs-temp` is the ten-image sample with the same schema, which is why the calls below use
-it.
+in full; `gwhs-temp` is the ten-image sample with the same schema.
 
 ### What is there
 
@@ -86,6 +85,7 @@ for dataset in client.datasets():
 ``` { .text .output }
 gwfss        1096 images  palette
 gwhd         6512 images  boxes
+gwhs         3600 images  rle
 gwhs-temp      10 images  rle
 ```
 <!-- /output -->
@@ -129,11 +129,11 @@ for summary in page["images"]:
 
 ### One image
 
-A detail response adds the annotation. `gwhs-temp` is the development sample: same schema as `gwhs`,
-a handful of images, safe to call all day.
+A detail response adds the annotation. `gwhs` image 133 is the published copy of the sample's image
+0 — same photograph, same annotation, at the address a participant uses.
 
 ```python
-ear = client.image("gwhs-temp", 0)
+ear = client.image("gwhs", 133)
 print(ear["width"], "x", ear["height"], "—", len(ear["objects"]), "objects")
 
 first = ear["objects"][0]
@@ -150,7 +150,8 @@ spikelet_-_side1 [231.0, 923.0, 126.0, 162.0] ['Green-Spikelet']
 ### The picture
 
 The annotation carries an address, not bytes, so the image itself is a second request to the CDN —
-without a key, because `data.*` is public:
+without a key: a public dataset's address is plain, and `gwhs` returns one carrying its own
+window-limited signature, which the client reads from the response just the same.
 
 ```python
 from io import BytesIO
@@ -158,7 +159,7 @@ from io import BytesIO
 import numpy as np
 from PIL import Image, ImageDraw
 
-picture = Image.open(BytesIO(client.image_bytes("gwhs-temp", 0))).convert("RGB")
+picture = Image.open(BytesIO(client.image_bytes("gwhs", 133))).convert("RGB")
 thumbnail = picture.copy()
 thumbnail.thumbnail((400, 500))
 thumbnail
@@ -256,7 +257,7 @@ print("answered by", heads["computed_by"]["machine"], heads["computed_by"]["gpu"
 <!-- output -->
 ``` { .text .output }
 sam3.1-meta at 1008 px — 44 objects
-answered by an NVIDIA GeForce RTX 3090
+answered by vast-pro6000 NVIDIA RTX PRO 6000 Blackwell Server Edition
 ```
 <!-- /output -->
 
@@ -290,9 +291,9 @@ for organ in organs["objects"]:
 
 <!-- output -->
 ``` { .text .output }
-head     88848 px
+head     88849 px
 stem     15437 px
-leaf    124434 px
+leaf    124432 px
 ```
 <!-- /output -->
 
@@ -485,16 +486,16 @@ answer.
 
 | model | one call | you get back |
 |---|---|---|
-| [`wevisone-vl-4b`](../models/wevisone-vl-4b.md) | `client.predict("wevisone-vl-4b", "gwhs-temp", 0, prompt="wheat head")` | instances, each with a mask; no score |
-| [`internvl-u`](../models/internvl-u.md) | `client.predict("internvl-u", "gwhs-temp", 0, prompt="Describe this image.", mode="text")` | prose in `answer` |
+| [`wevisone-vl-4b`](../models/wevisone-vl-4b.md) | `client.predict("wevisone-vl-4b", "gwhs", 133, prompt="wheat head")` | instances, each with a mask; no score |
+| [`internvl-u`](../models/internvl-u.md) | `client.predict("internvl-u", "gwhs", 133, prompt="Describe this image.", mode="text")` | prose in `answer` |
 | [`sprout-l-gwfss`](../models/sprout.md) | `client.predict("sprout-l-gwfss", "gwfss", 4)` | one mask per organ |
 | [`dinov3-vith16plus`](../models/dinov3.md) | `client.predict("dinov3-vith16plus", "gwfss", 0, side=384)` | `embedding` and `features` |
 | [`yolo26-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-ultralytics", "photo.jpg")` | COCO boxes; empty on a wheat image |
 | [`yolo26-seg-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-seg-ultralytics", "photo.jpg")` | COCO boxes and masks; empty on a wheat image |
 | [Nano Banana](../models/nano-banana.md) — `nano-banana-2.1` · `nano-banana-2` · `nano-banana-pro` | `client.generate("nano-banana-2.1", prompt="a wheat field at golden hour", aspect_ratio="16:9", image_size="1K")` | a picture in `image`; the same call with either other id |
 
-`gwhs-temp` is the ten-image development sample, so it is what the calls below use; `gwhs` answers
-the same shape for all 3,600 images, with signed image addresses. The two
+`gwhs-temp` remains the ten-image development sample; the calls above use the released `gwhs`
+image 133, which is the same photograph. The two
 YOLO ids were trained on COCO, so a `gwhd` image answers `[]` and your own photograph is the input
 they want. The Nano Banana call spends image credits, which is why this table is not run here.
 `client.model(id)["parameters"]` lists every parameter with its bounds; the same method names reach
