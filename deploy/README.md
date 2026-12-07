@@ -19,7 +19,7 @@ by either of the two above, so it stays readable while the host is stopped.
 | Certificate | ACM in **`us-east-1`**, because CloudFront requires it there whatever the origin's region is |
 | Domains | `api.global-wheat.com` → the host's Elastic IP, TLS terminated on the host by Caddy (§1.5); `data.global-wheat.com` → the distribution; `docs.global-wheat.com` → GitHub Pages (§6), which is not ours to run |
 | Docs site | static, on GitHub Pages, published from an Actions artifact (§6) — no host, no bucket, and no certificate we manage |
-| GPU backends | the compute plane's machines, which nothing here creates: the pool is in [`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md), and bringing one up plus the list the gateway is configured from are in [`gpu-backends-local.md`](gpu-backends-local.md) (an on-prem machine) or [`gpu-backends-aws.md`](gpu-backends-aws.md) (a rented one) |
+| GPU backends | the compute plane's machines, which nothing here creates: the constraints are in [`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md), and bringing one up plus the list the gateway is configured from is in [`gpu-backends-aws.md`](gpu-backends-aws.md) |
 | Managed-API backend | one container on the gateway host, `127.0.0.1:8010`, serving `nano-banana-2`, `nano-banana-2.1` and `nano-banana-pro` from Vertex AI; [`nanobanana.md`](nanobanana.md) |
 | Region and zone | the region is environment configuration and the host and bucket share one (`eu-central-1`); no zone is pinned, so a replacement instance may land in any of them |
 
@@ -42,11 +42,11 @@ Three facts behind that table, each measured rather than assumed:
 
 The host we run, so a session starts without looking anything up. It is the *current* host: §1.1
 launches a replacement and the addresses below change with it — `api.global-wheat.com` follows the
-Elastic IP that §1.4 associates, and the tailnet address holds until the node is re-registered (§1.3).
+Elastic IP that §1.4 associates.
 
 ```bash
-ssh -i ~/.ssh/gwhs-demo.pem <user>@gwhs-host        # the tailnet: works from a room where port 22 does not
-ssh -i ~/.ssh/gwhs-demo.pem admin@api.global-wheat.com  # public, if the security group allows your address
+aws ssm start-session --target <instance-id>              # no inbound port and no VPN (§1.3)
+ssh -i ~/.ssh/gwhs-demo.pem admin@api.global-wheat.com    # public, if the security group allows your address
 ```
 
 Inside, the checkout is `/opt/gwhs-biohackathon-api-gateway` — the path `prepare-host.sh` clones to, and
@@ -105,37 +105,29 @@ The cache is rebuilt from the pinned revision rather than preserved. A real publ
 credential in §5. The gateway's own environment is synced, and installed behind TLS as a service,
 in §1.5.
 
-## 1.3 Optional: put it on the tailnet
+## 1.3 Getting in without an overlay
+
+The host carries no VPN client and accepts no route from one: an overlay let it initiate into the
+network behind it, which is not a one-way link. Administration is AWS Systems Manager instead — no
+inbound port, no key on the host, and the operator's IAM policy decides who may open a session.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UTokyo-FieldPhenomics-Lab/gwhs-biohackathon-api-gateway/main/deploy/install-tailscale.sh | sudo bash
+aws ssm start-session --target <instance-id>                 # interactive shell
+aws ssm send-command --instance-id <instance-id> \
+    --document-name AWS-RunShellScript \
+    --parameters 'commands=["systemctl restart biohack-gateway"]'
 ```
 
-It prints a URL to approve in a browser when there is no pre-authorization key, then the tailnet
-address — the one in [Getting in](#getting-in). Room machines use that address instead of the port 22
-rule. Then two things in the Tailscale admin console → Machines:
+The instance role needs `AmazonSSMManagedInstanceCore`; the operator needs `ssm:StartSession`,
+`ssm:SendCommand` and `ssm:GetCommandInvocation` on that instance. The agent ships with the image
+(Debian 13, `amazon-ssm-agent`), so nothing has to be installed on the host.
 
-1. **Disable key expiry.** Expiry runs on the clock, not on activity, so a host stopped between events
-   would otherwise drop off the tailnet exactly when it is needed.
-2. **Leave the access policy as it is, knowingly.** The tailnet carries other owners' devices under a
-   single policy of everything-reaches-everything, so the gateway's internal surface inherits that
-   audience. The fix would be one ACL file — and it is one file for the *whole* tailnet, so tightening
-   it rewrites four other owners' policy and can break access they rely on. For the event we accept
-   the exposure and let the per-service token be the only lock, which leaves a tailnet peer able to
-   reach an inference port and bypass the gateway's concurrency gate, while exposing no key material.
-   The invariant this deviates from is in [`../.agents/rules/project.md`](../.agents/rules/project.md);
-   the reasoning, and the trigger to revisit, are in
-   [`../.agents/plans/2026101609_gpu-compute-plane.md`](../.agents/plans/2026101609_gpu-compute-plane.md).
-
-If a room then cannot reach the host, the two checks and the cause are in
-[`.agents/references/2026101513_host-unreachable-from-the-utokyo-network.md`](../.agents/references/2026101513_host-unreachable-from-the-utokyo-network.md);
-the constraint behind them is in [`../.agents/rules/deploy.md`](../.agents/rules/deploy.md).
-
-**A backend machine needs no client of its own.** The node in that console per location is a router
-advertising its own `/24`, so the machines behind it are reached by their own private addresses with
-nothing installed on them — which machines exist and what each holds is
-[`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md), and bringing one up and
-listing it for the gateway is [`gpu-backends-local.md`](gpu-backends-local.md).
+**Backends are reached the other way round.** The gateway opens an SSH tunnel to the machine and
+dials a loopback port (`ssh -L 127.0.0.1:<port>:127.0.0.1:<port>`), so it holds no route into that
+machine's network and the machine needs no door beyond its sshd. The gateway is never given a
+listening port for a backend, and `-R`/`-A` are never used toward a rented host. The constraint is in
+[`../.agents/rules/deploy.md`](../.agents/rules/deploy.md) and
+[`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md).
 
 ## 1.4 Bind the API domain
 
@@ -279,7 +271,7 @@ appears with the first issued token, `models.json` with the first backend writte
 with the first publish, and `publish/` is filled in §5. The token CLI owns `tokens.json`; the model
 list is edited by the operator. Neither is in the repository; the model-to-backend list and its
 backend credential are documented in
-[`gpu-backends-local.md`](gpu-backends-local.md) §4, and the machines they name are
+[`gpu-backends-aws.md`](gpu-backends-aws.md), and the rules they follow are
 [`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md).
 
 **The required inference credential is `BIOHACK_BACKEND_TOKEN`.** It is the credential
@@ -288,14 +280,12 @@ default: a gateway without it answers uncached inference with `503` rather than 
 `401`, because that reply would read to a participant as their own key being wrong. Rotating it means
 changing **every** end — this file and a restart of every backend on every model's list, not one
 container, because a backend left on the old value answers `401` and takes its whole model down with
-it; the rule and the one-request probe are in [`gpu-backends-local.md`](gpu-backends-local.md#4-on-the-gateway-host-putting-it-in-a-models-list).
+it; the rule and the one-request probe are in [`gpu-backends-aws.md`](gpu-backends-aws.md).
 There is no second copy anywhere, and the value never enters the repository.
 
-**What `index/` holds today:** `gwhd.db`, `gwfss.db`, and `gwhs-temp.db` — the first ten rows of each
-dataset, published on 2026-10-15 so that all three answer while the full sets are still being prepared.
-The two published datasets are the ten-row prefix of their release, which is what the documentation
-site tells a participant; the full publish runs the same command without `--limit`, writes the same
-three files, and the service picks them up on its next restart.
+**What `index/` holds today:** `gwhd.db` and `gwfss.db` are the full sets, published on 2026-11-03;
+`gwhs-temp.db` is the ten-row development sample. `gwhs` has no index until its annotation is
+released. A republish writes the same files, and the service picks them up on its next restart.
 `InaccessiblePaths=` names the whole `publish/` directory rather than individual files, so a file added
 there later is excluded by default — and it is created up front because systemd refuses a unit whose
 excluded path does not exist.
@@ -716,10 +706,8 @@ Three facts behind that:
 - **It must not share the image plane.** Objects under `data.*` are write-once and are never
   invalidated, while this site is replaced on relevant main builds: §2's long TTL is right for one and wrong
   for the other.
-- **It must not share the API's failure domain.** The gateway host is on demand, and one measured
-  network cannot reach it at all
-  ([`../.agents/references/2026101513_host-unreachable-from-the-utokyo-network.md`](../.agents/references/2026101513_host-unreachable-from-the-utokyo-network.md))
-  — not a property a reader should inherit.
+- **It must not share the API's failure domain.** The gateway host is on demand and a measured
+  network can fail to reach it at all — not a property a reader should inherit.
 - **It is public.** The repository is public, so Pages needs no plan change and the site is
   world-readable: nothing secret and nothing participant-specific may enter `docs/`.
 

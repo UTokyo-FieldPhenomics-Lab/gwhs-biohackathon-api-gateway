@@ -48,17 +48,17 @@ in `references/`. How to decide what to build is in [`design-philosophy.md`](des
   a finding. Documentation may use standard install-path defaults, never real connection details.
   Raw machine logs are not committed. [Commit checks](../../AGENTS.md#commits),
   [the 2026-11 leak](../references/2026111012_private-network-addresses-in-public-history.md).
-- **Use aliases as labels, not dialable addresses.** `backend-pool.md` is the explicit alias inventory;
-  `.agents/local/pool.md` alone resolves machines and routers to private coordinates. Stop with that
-  file's path if it is absent; never guess an alias-based URL.
-  [Inventory](backend-pool.md), [private-state constraints](deploy.md).
+- **Use aliases as labels, not dialable addresses.** `backend-pool.md` names a machine by the alias
+  its answers carry; the alias-to-address map is untracked local state and is not kept here. Never
+  guess an alias-based URL. [Inventory](backend-pool.md), [private-state constraints](deploy.md).
 - **Resolve inputs through the closed index, never concatenate paths or fetch participant URLs.**
   Decode an accepted URL to an address before lookup, avoiding traversal and SSRF into backends.
   [Gateway constraints](gateway.md).
 - **Backends require a non-public authenticated link and a service credential.** CloudFront never
-  forwards to them. Do not rewrite a shared overlay policy unilaterally; record the deviation from
-  tag isolation and retain the service token. Do not substitute caller-address allowlists for that
-  credential because NAT/proxy paths differ. [Private network](../../deploy/gpu-backends-aws.md).
+  forwards to them. A backend outside the gateway's VPC is reached only through a tunnel the gateway
+  opens to it, bound to a gateway loopback port; the gateway holds no route into that network, and the
+  machine holds no door into this one. Do not substitute caller-address allowlists for the credential
+  because NAT/proxy paths differ. [Security model](../references/202612072130_cloud-backends-without-an-overlay.md).
 - **Per-team inference allowance is a fixed policy, default three, not pool width.**
   `BIOHACK_MAX_CONCURRENT_PER_TOKEN` is read at startup; `0` disables it for measurement. Excess work
   is refused immediately with `429`. Uploads take a lane in middleware; rows only after a cache miss;

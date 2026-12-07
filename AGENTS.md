@@ -164,14 +164,11 @@ of the pinned upstream revision; see [`docs/data-layout.md`](docs/data-layout.md
   that keep it inert for this repository's own build and tests.
 - The machines that serve a model, and who may reach them:
   [`.agents/rules/backend-pool.md`](.agents/rules/backend-pool.md) — the pool itself, kept current,
-  and the reason an address there means nothing outside the lab's tailnet. A machine is named there
+  and the reason an address there means nothing outside its own access path. A machine is named there
   by the alias its answers carry, and the alias-to-address map is `.agents/local/pool.md`: untracked,
   and a clone without it resolves no machine.
 - The participant-facing agent skill:
   [`.agents/skills/global-wheat-api/SKILL.md`](.agents/skills/global-wheat-api/SKILL.md)
 - Execution records and lessons: [`.agents/references/`](.agents/references)
-- Host reachability troubleshooting:
-  [`references/2026101513_host-unreachable-from-the-utokyo-network.md`](.agents/references/2026101513_host-unreachable-from-the-utokyo-network.md)
-  — capture on the host and inspect `ip route get <client-ip>` before changing network policy.
 - Data layout contract: [`docs/data-layout.md`](docs/data-layout.md)
 - Architecture discussion and decision log (SiYuan note, external): "黑客松API服务架构设计"

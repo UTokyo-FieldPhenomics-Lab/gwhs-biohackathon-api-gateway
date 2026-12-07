@@ -115,9 +115,9 @@ if [[ ! -e "$STATE_DIR/env" ]]; then
 #
 # BIOHACK_BACKEND_TOKEN — the credential the gateway presents to a GPU backend as X-Backend-Token.
 # It must hold the value those backends were started with (`-e BACKEND_TOKEN=…`), and it is the only
-# lock on that hop: a backend sits behind a router whose address every tailnet peer wears, so nothing
-# below the application can tell the gateway from any other machine on the overlay
-# (deploy/README.md §1.3, deploy/gpu-backends.md). Unset, the gateway refuses every inference with
+# lock on that hop: the reverse tunnel carries a port, not an identity, so nothing below the
+# application can tell the gateway from any other client of that port
+# (deploy/README.md §1.3, deploy/gpu-backends-aws.md). Unset, the gateway refuses every inference with
 # 503 rather than letting a backend answer a 401 that reads like the participant's fault.
 # BIOHACK_BACKEND_TOKEN=
 EOF

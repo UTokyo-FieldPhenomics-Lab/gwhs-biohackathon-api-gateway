@@ -32,14 +32,16 @@ Package: `deploy/`. Shared constraints are in [`project.md`](project.md).
   without override, avoiding failed issuance attempts. [Bootstrap](../../deploy/setup-gateway.sh).
 - **Verify reachability from outside the host, on more than one network when needed.** Host-local
   success does not prove its security-group perimeter; refused and timed-out connections imply
-  different failure classes. [Reachability](../references/2026101513_host-unreachable-from-the-utokyo-network.md).
+  different failure classes.
 - **Bootstrap must assert public `/health` returns 200 without a participant key.** Retry TLS startup
   and proxy `502` transients, fail other outcomes; `/` answering `401` is not a liveness test.
   [Smoke check](../../deploy/setup-gateway.sh).
 - **Enable proxy and gateway units at boot.** The on-demand host must restore service after start
   without an interactive login. [Runbook](../../deploy/README.md).
-- **SSH is deliberate: overlay access or source-scoped TCP 22, never `0.0.0.0/0`.** Address-scoped
-  access requires key-only SSH, with password and keyboard-interactive authentication disabled.
+- **SSH is deliberate: a tunnel the trusted side opens with `-L`, or source-scoped TCP 22, never
+  `0.0.0.0/0`.** A tunnel is never opened with `-R` toward a trusted host and never carries agent
+  forwarding, because either hands the far end a door back into the near one. Address-scoped access
+  requires key-only SSH, with password and keyboard-interactive authentication disabled.
   [Host setup](../../deploy/prepare-host.sh).
 - **Host replacement must be reconstructible.** Code comes from git, index/cache from pinned
   publishing, certificates from ACME and credentials from external state. No second volume or pinned
@@ -64,12 +66,13 @@ Package: `deploy/`. Shared constraints are in [`project.md`](project.md).
 - **Create account-level bucket/CDN/certificate/DNS resources manually once; make host scripts
   idempotent.** Host recreation must converge, but an ordinary rerun must not rewrite a live
   distribution. [Runbook](../../deploy/README.md).
-- **Maintain one working room-to-host route mechanism.** The host accepts room routes or routers
-  masquerade room traffic; keep tailnet flags in `install-tailscale.sh` and recheck reachability
-  after stop/start. [Routing](../../deploy/install-tailscale.sh).
-- **Never advertise a prefix containing public clients.** Advertise router LANs, not WAN egress
-  ranges; otherwise accepted subnet routes can steal the host's reply path. Check `ip route get`
-  before changing network policy. [Incident](../references/2026101513_host-unreachable-from-the-utokyo-network.md).
+- **No VPN or overlay reaches a private network; one loopback port is reached through a tunnel the
+  gateway opens.** The gateway dials `127.0.0.1:<port>`, holds no route to the backend's network, and
+  the tunnel carries one port, never a subnet. The gateway itself is administered through SSM, whose
+  agent the instance dials out to, so the operator reaches it without it holding a listening door.
+  A rented Vast.ai instance is reached the same way, with the gateway as the SSH client. The service
+  credential remains mandatory on top of the transport.
+  [The decision](../references/202612072130_cloud-backends-without-an-overlay.md).
 - **Rollback uses upstream identity, not new checksum files.** Pin code by git tag, containers by
   registry digest, and weights by the model repository's recorded immutable identity. Do not add
   locally maintained hashes. [Weight identity](models.md).

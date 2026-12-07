@@ -1,16 +1,15 @@
 # The backend you rent
 
-How an EC2 instance in the gateway's own VPC becomes a backend, and why the machine itself is not the
-thing to keep. **An on-prem machine stays and has to survive a reboot —
-[`gpu-backends-local.md`](gpu-backends-local.md).** A rented one is billed by the hour, so its
-lifecycle is *launch, serve, terminate*, and what outlives it is a thin base image plus an image
-digest. Which machines exist, and who may reach them, is in
+How a rented instance becomes a backend, and why the machine itself is not the thing to keep. A
+rented one is billed by the hour, so its lifecycle is *launch, serve, terminate*, and what outlives it
+is a thin base image plus an image digest. Which machines may serve, and how they are reached, is in
 [`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md).
 
 ## 1. The path
 
-The machine sits in the gateway's own VPC, so the host reaches its private address directly: no
-tailnet, no router advertising a subnet, no forward.
+Inside the VPC the host reaches the machine's private address directly: no overlay, no subnet
+route, no forward. Outside it, the gateway opens the tunnel of
+[`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md) to the instance instead.
 
 Its security group admits `22` and the model ports from the gateway host's **group** and nothing
 else. An address allowlist would not work here — Docker's proxy and the NAT in front of it rewrite the
@@ -321,9 +320,8 @@ AMI means a new launch-template version (§7), and the old one stays as the roll
 
 ## 6. The model image, in ECR
 
-The container's source and build are the same as on-prem —
-[`gpu-backends-local.md`](gpu-backends-local.md) §3.1, the 2.1 MB archive from `models/`. What
-changes is where the result goes.
+The container's source and build are the same everywhere: the 2.1 MB archive from `models/`, built
+on the machine that will run it. What changes is where the result goes.
 
 ```bash
 aws ecr create-repository --repository-name sam3.1-meta \
@@ -448,9 +446,8 @@ done
 failure of one of the four links — role, registry, token, group — and `/var/log/cloud-init-output.log`
 on the instance says which.
 
-Then the token probe and a real prediction, both described in
-[`gpu-backends-local.md`](gpu-backends-local.md) §4: put the address first in `models.json`, restart
-the gateway, send one `(dataset, row)` request through it, and read `computed_by.machine`.
+Then the token probe and a real prediction: put the address first in `models.json`, restart the
+gateway, send one `(dataset, row)` request through it, and read `computed_by.machine`.
 
 **Change the query text for each new machine.** The gateway caches a successful answer by
 `(dataset, revision, row, model, query)`, and a hit keeps the *original* `computed_by` — so a repeat
@@ -506,8 +503,6 @@ temporary retreat, not a design.
 
 | What | Where |
 |---|---|
-| The same contract, on a machine that stays | [`gpu-backends-local.md`](gpu-backends-local.md) |
 | Which machines exist and who may reach them | [`../.agents/rules/backend-pool.md`](../.agents/rules/backend-pool.md) |
-| Why the compute plane is shaped this way | [`../.agents/plans/2026101609_gpu-compute-plane.md`](../.agents/plans/2026101609_gpu-compute-plane.md) |
 | What the rented path measured, and what broke | [`../.agents/references/20261027_aws-gpu-backend.md`](../.agents/references/20261027_aws-gpu-backend.md) |
 | The containers and the weights they fetch | the submodule's `README` (private) |

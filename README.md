@@ -5,9 +5,8 @@ Participants fetch images and run segmentation models without downloading a data
 containers or owning a GPU.
 
 This README is for maintainers. Participants start at **<https://docs.global-wheat.com>**.
-Host provisioning and operations are in [`deploy/README.md`](deploy/README.md); backend operations
-are in [`deploy/gpu-backends-local.md`](deploy/gpu-backends-local.md) for the on-prem machines and
-[`deploy/gpu-backends-aws.md`](deploy/gpu-backends-aws.md) for a rented instance. Agents start at
+Host provisioning and operations are in [`deploy/README.md`](deploy/README.md); bringing up a
+backend is in [`deploy/gpu-backends-aws.md`](deploy/gpu-backends-aws.md). Agents start at
 [`AGENTS.md`](AGENTS.md).
 
 ## Architecture
@@ -83,8 +82,8 @@ curl -s -H "X-API-Key: <token>" localhost:8000/datasets
 change. An empty dataset or model directory is expected until local state is supplied:
 
 - Dataset indices: `~/.config/biohack-gateway/index/<dataset>.db`.
-- Backend candidates: `~/.config/biohack-gateway/models.json`; the format and private connection
-  procedure are in [`deploy/gpu-backends-local.md`](deploy/gpu-backends-local.md#4-on-the-gateway-host-putting-it-in-a-models-list).
+- Backend candidates: `~/.config/biohack-gateway/models.json`; the format and connection procedure
+  are in [`deploy/gpu-backends-aws.md`](deploy/gpu-backends-aws.md).
 - Backend credential: `BIOHACK_BACKEND_TOKEN`, matching the containers. Without it, uncached
   inference cannot reach a backend.
 

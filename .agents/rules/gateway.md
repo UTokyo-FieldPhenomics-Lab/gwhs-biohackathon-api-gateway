@@ -50,8 +50,7 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
   image generation are different work, and one number for both would either cut the picture short
   or make a dead card cost a minute. `internvl-u` shipped without the declaration and lost every
   picture to the default until it declared 120 s.
-  [Image backend](../../deploy/nanobanana.md),
-  [a picture takes 49.5 s on a 3090](../references/202611060235_lab-intel3090-internvl.md).
+  [Image backend](../../deploy/nanobanana.md); a picture takes tens of seconds on a 3090-class card.
 - **Probe backend health off the request path.** One cancellable task uses
   `PROBE_INTERVAL_SECONDS`; publish `backends_up` and `checked_seconds_ago`. Retry undeclared
   containers on that clock; once read, a declaration requires a restart to change.
@@ -74,7 +73,7 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
   takes two in a row, and any `200` — a request's or the probe's — clears the streak, so a machine
   that keeps answering probes is never retired by a lossy link. Publish `last_failure`,
   `failed_seconds_ago`, `failures` and `passed_over` on `/pool`, because `alive` alone cannot tell a
-  dead card from a lossy link. [Measurement](../references/202610291100_campus-egress-loss.md).
+  dead card from a lossy link.
 - **Distinguish connect, send and read budgets.** A send timeout does not condemn the machine or
   resend its upload. Retries share one elapsed-time deadline; limit response bytes and close
   incomplete exchanges rather than pooling or caching them.
@@ -203,7 +202,7 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
 - **A chip also sets the layers its answer needs.** A mask model's chip opens masks and geometry; a
   detector's leaves the masks layer off, because an answer with no mask draws nothing under it. The
   reader's own toggle still wins the moment they press one — the chip only decides where it starts.
-  [Example images](../references/2026110316_yolo-ultralytics-pair.md).
+
 - **Let a family group the picker, never the request.** Two checkpoints stay two model ids; the
   second control chooses one, and the sample curl names that id. A family value is a page label and
   must not reach a path or a parameter. The family, its label and its order are fields of the host's

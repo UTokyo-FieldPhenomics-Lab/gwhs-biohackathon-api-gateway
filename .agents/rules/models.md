@@ -44,6 +44,15 @@ public contract publishes; neither is gateway code.
   Freeze containers before the event; identify distributed images by registry digest, or repeated
   source builds by submodule commit plus the asserted file identity. This is the recorded exception
   to requiring a versioned weight-store revision. [Weight decision](../references/2026101620_weights-fetched-inside-the-build.md).
+- **A build archive is one zip of code, and its size is checked before it travels.** Pack one
+  `git archive` of the model tree — Dockerfile, locks and scripts, tens of MB with vendored assets —
+  and never a weights file: the build fetches its payload on the target. Before it leaves the
+  machine, refuse an entry with a payload extension (`*.safetensors`, `*.pth`, `*.bin`, `*.onnx`,
+  `*.pt`, `*.ckpt`) and refuse anything that suggests a payload slipped in (hundreds of MB). An
+  archive that carries weights moves the store's payload into an object store and defeats the
+  by-link store. S3 is a permitted carrier for a builder with no lab route (a rented instance); it
+  changes nothing about this rule and the object is deleted after the build.
+  [Weight distribution](../references/2026101620_weights-fetched-inside-the-build.md).
 - **Two checkpoints mean two model ids, never a request `variant`.** Checkpoint selection changes
   admitted memory; environment-selected builds/containers may share code but not a declaration for
   distinct weight sets. A fine-tune is another id, named after the data it learned from; it is never
@@ -59,19 +68,17 @@ public contract publishes; neither is gateway code.
   capability 8.0 and above, `float16` below it, and the choice goes in `computed_by.dtype` — a V100
   has no bf16 hardware, and the two formats are the same two bytes, so the declaration's resident
   figure holds either way. Set it from the capability rather than a constant, with an env override
-  for the case a container has to be pinned. [Measurement](../references/2026110418_dgx-station-v100-reachable.md).
+  for the case a container has to be pinned.
 - **A model whose forward pass demands bfloat16 is Ampere-only.** `sam3.1-meta` runs inside
   `torch.autocast(dtype=bfloat16)` and its own fused operators cast to it, so it cannot be served
   on a V100 at all — in this pool that rules out the DGX Station, and leaves the RTX cards and the
   rented L4. Changing that is a port of the operator path, not a dtype argument.
-  [Capability](../references/2026110418_dgx-station-v100-reachable.md).
 - **Check that a release survives the cast, not only that it runs.** A dtype cast reaches
   non-persistent buffers too: a table of powers of two saturates at `2**16` in fp16, `sin(inf)` is
   NaN, and a decoder returns correct boxes with every mask empty while bf16 and fp32 are unaffected —
   so a model that "works" on Ampere can fail only on the V100. Fix it in the container, and say in
   the record which dtype was actually measured.
-  [The case](../references/2026110521_wevisone-vl-masks.md),
-  [DINOv3 on a V100](../references/202611060155_dgx-four-cards.md).
+  [The case](../references/2026110521_wevisone-vl-masks.md).
 - **A counting model answers a count and the field it integrates, never invented points.** It has no
   mask, so its `objects` is an empty list rather than boxes or dots manufactured from a density map;
   `density` is that map, cell by cell, and its sum is the count. A point set belongs to a
