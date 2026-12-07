@@ -154,8 +154,10 @@
         },
         {
           label: "gwhs symptoms",
-          dataset: "gwhs-temp",
-          row: 9,
+          // Row 3440 of the release is the development sample's image 9 — the same photograph and the
+          // same annotation, at the address a participant actually uses.
+          dataset: "gwhs",
+          row: 3440,
           params: {
             prompt: (
               "green wheat spikelet, bleached wheat spikelet, black spotted wheat spikelet, " +
@@ -169,7 +171,8 @@
       legend: true,
       examples: [
         {label: "wheat heads", dataset: "gwfss", row: 4, params: {prompt: "wheat head"}},
-        {label: "spikelets", dataset: "gwhs-temp", row: 0, params: {prompt: "wheat spikelet"}},
+        // The sample's image 0 is row 133 of the release; identical bytes, published address.
+        {label: "spikelets", dataset: "gwhs", row: 133, params: {prompt: "wheat spikelet"}},
       ],
     },
     // A backbone has no objects and no mask; what it publishes is the grid its `results` eye draws.

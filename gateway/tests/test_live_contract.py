@@ -36,8 +36,9 @@ KEY = {"X-API-Key": os.environ.get("GLOBAL_WHEAT_API_KEY", "")}
 DATA = "https://data.global-wheat.com"
 FIXTURE = Path(__file__).resolve().parents[2] / "docs/scripts/fixtures/model-directory.json"
 
-GWH_IDS = ["gwhd", "gwfss", "gwhs-temp"]
-"""The datasets a participant may call; `gwhs` is not served until its annotation is released."""
+GWH_IDS = ["gwhd", "gwfss", "gwhs", "gwhs-temp"]
+"""The datasets a participant may call; `gwhs` is the released annotation and `gwhs-temp` its
+ten-image development sample."""
 
 
 @pytest.fixture(scope="session")
@@ -143,17 +144,26 @@ def test_the_contract_lists_every_participant_route(client: httpx.Client) -> Non
 
 
 def test_the_directory_is_the_published_datasets(client: httpx.Client) -> None:
-    """Three ids, and the row counts the site prints."""
+    """Four ids, and the row counts the site prints."""
     body = client.get("/datasets").json()
     rows = {entry["id"]: entry["rows"] for entry in body["datasets"]}
-    assert rows == {"gwhd": 6512, "gwfss": 1096, "gwhs-temp": 10}
+    assert rows == {"gwhd": 6512, "gwfss": 1096, "gwhs": 3600, "gwhs-temp": 10}
 
 
-def test_an_unreleased_dataset_is_not_found(client: httpx.Client) -> None:
-    """`gwhs` has a page but no published index; a call for it is a 404."""
-    answer = client.get("/datasets/gwhs")
+def test_an_unknown_dataset_is_not_found(client: httpx.Client) -> None:
+    """An id nobody published is a 404 in the contract's own shape."""
+    answer = client.get("/datasets/nope")
     assert answer.status_code == 404
     assert answer.json()["error"]["code"] == "not_found"
+
+
+def test_a_restricted_address_is_signed_and_the_bare_one_is_refused(client: httpx.Client) -> None:
+    """`gwhs` images are served only under a signature: the address works, the bare path not."""
+    url = client.get("/datasets/gwhs/images/133").json()["image_url"]
+    query = url.split("?", 1)[1]
+    assert "Expires=" in query and "Signature=" in query and "Key-Pair-Id=" in query
+    assert httpx.get(url, timeout=120.0).status_code == 200
+    assert httpx.get(url.split("?", 1)[0], timeout=120.0).status_code == 403
 
 
 @pytest.mark.parametrize("dataset", GWH_IDS)
@@ -233,7 +243,7 @@ def test_one_image_carries_its_whole_annotation(client: httpx.Client) -> None:
     semantic = client.get("/datasets/gwfss/images/0").json()
     assert semantic["mask_url"] and "objects" not in semantic
 
-    instances = client.get("/datasets/gwhs-temp/images/0").json()
+    instances = client.get("/datasets/gwhs/images/133").json()
     assert len(instances["objects"]) == 24
     for obj in instances["objects"]:
         assert obj["rle"]["size"] == [instances["height"], instances["width"]]
@@ -556,7 +566,7 @@ def test_a_geometry_label_may_be_left_out(
     [
         ({"row": 0}, 400),
         ({"dataset": "gwhd"}, 400),
-        ({"dataset": "gwhs", "row": 0}, 404),
+        ({"dataset": "gwhs", "row": 3600}, 404),
         ({"dataset": "../gwhd", "row": 0}, 404),
         ({"dataset": "gwhd", "row": 6512}, 404),
         ({"dataset": "gwhd", "row": -1}, 404),
