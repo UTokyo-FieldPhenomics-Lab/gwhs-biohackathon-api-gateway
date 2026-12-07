@@ -250,6 +250,17 @@ them: its `/tmp` is tmpfs, and spooled uploads consume RAM as well as their late
 These limits assume the single worker and Caddy's 15 MB request ceiling; adding workers multiplies
 the receive allowance. Increasing the shared thread pool does not replace either upload limit.
 
+`gwhs` is released to the event's participants rather than to the internet, so its addresses are
+CloudFront signed URLs and every other dataset keeps a public one. Three settings turn that on, and
+all three are set together or not at all: `BIOHACK_CF_SIGNED_DATASETS` names the ids (today `gwhs`),
+`BIOHACK_CF_KEY_PAIR_ID` is the `K...` id of the uploaded public key, and
+`BIOHACK_CF_PRIVATE_KEY_PATH` points at the PEM private key — `0600`, beside `tokens.json` in the
+state directory. `BIOHACK_CF_URL_LIFETIME_SECONDS` changes the 900-second lifetime. A dataset named
+without the other two fails the start, because a gateway that answered unsigned addresses would hand
+every participant a `403`. The private key is host state like the token pool: it never enters the
+checkout, and a replacement host regenerates it and swaps the public key in the distribution's key
+group (§2.6).
+
 Host state is separate from the checkout; the publisher's credential is excluded from the service:
 
 ```
@@ -363,8 +374,9 @@ procedure only creates and verifies; it never deletes anything or touches Route 
 3. Create the distribution: origin, origin access control, WAF left off.
 4. Confirm the bucket policy CloudFront wrote.
 5. Add `data.global-wheat.com` and its certificate to the distribution, and point the CNAME at it.
-6. Upload one object by hand and verify the whole path.
-7. Record what you created.
+6. Restrict the `gwhs/*` prefix to signed URLs, where that dataset is not public.
+7. Upload one object by hand and verify the whole path.
+8. Record what you created.
 
 Order matters: the certificate must be **Issued** before the distribution can use it, and the alias is
 added to the distribution afterwards — this console only sets a domain inline when the zone is in
@@ -471,6 +483,46 @@ Add a domain** → `data.global-wheat.com` → **TLS certificate**: the one from
    curl -s 'https://dns.google/resolve?name=data.global-wheat.com&type=CNAME'
    ```
 4. Back in CloudFront: **Validate certificate**, then **Add domains**.
+
+## 2.6 Restrict a prefix that is not public
+
+The distribution serves every object to anyone unless a behavior says otherwise, and the one prefix
+that is not public is `gwhs`: its full annotation is released to the event's participants, not to the
+internet. It is served as signed URLs — the gateway signs an object address after it has
+authenticated a participant, and CloudFront checks that signature before it reads its cache. Nothing
+changes for the public datasets, and no other prefix should get this behavior.
+
+Generate the key pair **on the host**, so the private half never travels:
+
+```bash
+umask 077
+openssl genrsa -out ~/.config/biohack-gateway/cf-gwhs.pem 2048
+openssl rsa -pubout -in ~/.config/biohack-gateway/cf-gwhs.pem \
+    -out ~/.config/biohack-gateway/cf-gwhs.pub
+```
+
+Then, in the console:
+
+1. **CloudFront** → Key management → **Public keys** → Create public key: paste the whole `.pub`
+   file and record the `K...` id it is given.
+2. Key management → **Key groups** → Create key group, and add that public key.
+3. The distribution → **Behaviors** → Create behavior: path pattern `gwhs/*`, the same S3 origin,
+   `CachingOptimized`, `GET, HEAD`, redirect HTTP to HTTPS, and **Restrict viewer access** → Yes →
+   **Trusted key groups** → the group from step 2.
+4. Confirm the `Default (*)` behavior still answers **Restrict viewer access: No**. A restriction
+   there makes every dataset a `403`.
+5. Wait until the distribution is `Deployed`, then check both directions:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' https://data.global-wheat.com/gwhs/images/00000000.jpg  # 403
+   curl -s -o /dev/null -w '%{http_code}\n' https://data.global-wheat.com/gwhd/images/00000000.jpg  # 200
+   ```
+
+   The `403` is answered before the object is asked for, so it is the behavior refusing an unsigned
+   request and not a missing key.
+
+The gateway's three settings are in §1.5. The publisher is unaffected: it uploads and verifies with
+its own IAM key, straight to the bucket, and never goes through the distribution.
 
 ---
 

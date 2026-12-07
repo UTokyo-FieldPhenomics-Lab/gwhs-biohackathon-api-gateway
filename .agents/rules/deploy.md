@@ -19,6 +19,13 @@ Package: `deploy/`. Shared constraints are in [`project.md`](project.md).
   state lives outside git in the service user's `~/.config/biohack-gateway/`, directory mode 0700.
   Create existing state only once; reruns must not overwrite tokens, env or credentials.
   [Bootstrap](../../deploy/setup-gateway.sh).
+- **A CloudFront signing key is host state, and half a configuration fails the start.** Generate the
+  key pair on the host so the private half never travels, keep it 0600 beside `tokens.json`, and
+  publish only the public half to the distribution's key group. A gateway told to sign a dataset
+  without a key pair id or a readable key refuses to start rather than answering addresses the
+  distribution will `403`, which would arrive as a participant-visible outage with no error in the
+  gateway's own logs.
+  [Signed prefix](../references/202612072345_gwhs-cloudfront-signed-urls.md).
 - **Exclude the publisher's whole directory from the service.** Its `publish/env` and access-key CSV
   are separate from gateway `env`; `InaccessiblePaths=` is required because both processes run as
   the same user. [Isolation](../../deploy/systemd/biohack-gateway.service).

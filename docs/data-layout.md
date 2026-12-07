@@ -48,6 +48,12 @@ its license to be cleared there first.
   repairing an object already being served is an explicit, deliberate action — the break-glass in the
   deploy rules — never a routine publish.
 - The layout is identical in every environment; only the bucket and distribution differ.
+- A prefix the host restricts is read only through a signed URL. The gateway returns that address
+  after authenticating the caller, with `Expires`, `Signature` and `Key-Pair-Id` appended; CloudFront
+  refuses the bare object. The signature covers one exact URL and one expiry and is rounded up to a
+  whole lifetime, so an address is stable for as long as that window lasts — a page of images shares
+  its cache entries, and no client has to know how the address was built. `gwhs` is the one prefix
+  that is restricted; every other dataset is public.
 
 Annotation bytes are not automatically objects, nor is the reverse. Object geometry the upstream
 published as COCO RLE lives as a value in the metadata index and is returned on demand; a mask the

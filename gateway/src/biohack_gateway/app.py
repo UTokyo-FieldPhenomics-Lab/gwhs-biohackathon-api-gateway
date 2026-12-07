@@ -59,6 +59,7 @@ from biohack_gateway.models import (
     watch_pool,
 )
 from biohack_gateway.play import PLAY_PATH, play_page
+from biohack_gateway.signing import Signer
 from biohack_gateway.tokens import DEFAULT_TOKENS_FILE, TokenPoolError
 
 logger = logging.getLogger(__name__)
@@ -597,6 +598,7 @@ def create_app(
     cache: ResultCache | None = None,
     admission: UploadQueue | None = None,
     upload_slots: UploadSlots | None = None,
+    signer: Signer | None = None,
 ) -> FastAPI:
     """Build the application.
 
@@ -645,11 +647,23 @@ def create_app(
         separate parameter from `admission` because it bounds a different resource — the bodies
         that exist at once, which is this host's memory — and it is taken before the multipart body
         is parsed rather than after it has been measured.
+    signer : Signer or None, optional
+        The CloudFront signer for the datasets whose distribution prefix is restricted. `None`
+        builds one from `BIOHACK_CF_SIGNED_DATASETS`, `BIOHACK_CF_KEY_PAIR_ID` and
+        `BIOHACK_CF_PRIVATE_KEY_PATH`, which is what a host gets, and an unset dataset list is the
+        ordinary gateway that answers public addresses. A host that names a dataset without a usable
+        key fails here rather than answering `403` URLs.
 
     Returns
     -------
     FastAPI
         The gateway application, ready for uvicorn.
+
+    Raises
+    ------
+    biohack_gateway.signing.SignerError
+        The host named a dataset to sign but supplied no key pair id, no key, or a key that is not
+        an RSA private key.
     """
     registry = ModelRegistry(load_models(models_path), backend_token, model_transport)
     slots = ConcurrencyGate(
@@ -660,6 +674,7 @@ def create_app(
     answers = ResultCache() if cache is None else cache
     uploads = UploadQueue() if admission is None else admission
     slots_for_uploads = UploadSlots() if upload_slots is None else upload_slots
+    signed = Signer.from_env() if signer is None else signer
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -763,7 +778,7 @@ def create_app(
 
     authenticator = Authenticator(tokens_path)
     datasets = load_datasets(index_dir)
-    app.include_router(create_dataset_router(datasets, data_base_url))
+    app.include_router(create_dataset_router(datasets, data_base_url, signed))
     app.include_router(
         create_model_router(
             registry,
@@ -772,6 +787,7 @@ def create_app(
             answers,
             slots,
             uploads,
+            signed,
         )
     )
 

@@ -6,9 +6,10 @@ in `references/`. How to decide what to build is in [`design-philosophy.md`](des
 
 ## Architecture and identity
 
-- **Static image reads bypass the gateway.** Return a public `data.*` URL, not image bytes or a
-  per-request redirect, to keep bandwidth on the CDN. Participant uploads are the only exception:
-  temporary request spooling and forwarding are allowed, but no retained upload or dataset object.
+- **Static image reads bypass the gateway.** Return a `data.*` URL — public, or signed by the gateway
+  where the dataset's prefix is restricted — rather than image bytes or a per-request redirect, to
+  keep bandwidth on the CDN. Participant uploads are the only exception: temporary request spooling
+  and forwarding are allowed, but no retained upload or dataset object.
   [Architecture](../../README.md#architecture), [upload bounds](../references/2026102105_gateway-resource-bound-fixes.md).
 - **Dataset metadata is the named dynamic exception to static-first.** Load the publisher's pinned
   index once into memory; serve metadata and annotation geometry without editing or re-deriving the

@@ -10,6 +10,7 @@ dependencies = [
     # Required by the model surface: an upload is multipart, and FastAPI refuses to build a
     # Form/File route without it — it fails at import, taking every other route's tests with it.
     "python-multipart>=0.0.12",
+    "cryptography>=42",
 ]
 
 [project.scripts]

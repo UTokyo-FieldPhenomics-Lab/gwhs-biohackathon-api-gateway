@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from biohack_gateway.dataset_index import Dataset, ImageObject, ImageRow
+from biohack_gateway.signing import Signer
 
 DEFAULT_DATA_BASE_URL = "https://data.global-wheat.com"
 """The public distribution the image addresses point at, until the host names another."""
@@ -333,7 +334,9 @@ class ImageDetail(BaseModel):
     objects: list[ObjectOut] | None = None
 
 
-def create_dataset_router(datasets: Mapping[str, Dataset], data_base_url: str) -> APIRouter:
+def create_dataset_router(
+    datasets: Mapping[str, Dataset], data_base_url: str, signer: Signer | None = None
+) -> APIRouter:
     """Build the dataset surface over a loaded index.
 
     Parameters
@@ -343,6 +346,9 @@ def create_dataset_router(datasets: Mapping[str, Dataset], data_base_url: str) -
         arrives as a restart rather than as a query.
     data_base_url : str
         The public distribution's base URL, with or without a trailing slash.
+    signer : Signer or None, optional
+        The CloudFront signer for the datasets whose prefix is restricted. `None` answers public
+        addresses for every dataset.
 
     Returns
     -------
@@ -442,7 +448,7 @@ def create_dataset_router(datasets: Mapping[str, Dataset], data_base_url: str) -
             dataset=found.id,
             count=len(page.rows),
             next_cursor=_encode_cursor(page.next_offset),
-            images=[_row_summary(found, row, base) for row in page.rows],
+            images=[_row_summary(found, row, base, signer) for row in page.rows],
         )
 
     @router.get(
@@ -476,7 +482,7 @@ def create_dataset_router(datasets: Mapping[str, Dataset], data_base_url: str) -
         image = found.row_index.get(row)
         if image is None:
             raise HTTPException(status_code=404, detail="no such row")
-        return _row_detail(found, image, base)
+        return _row_detail(found, image, base, signer)
 
     return router
 
@@ -533,7 +539,9 @@ def _object_url(base: str, dataset: str, kind: str, row: int, extension: str) ->
     return f"{base}/{dataset}/{kind}/{row:08d}.{extension}"
 
 
-def image_addresses(dataset: Dataset, row: ImageRow, base: str) -> dict[str, Any]:
+def image_addresses(
+    dataset: Dataset, row: ImageRow, base: str, signer: Signer | None = None
+) -> dict[str, Any]:
     """Build the two object addresses every row response carries.
 
     Parameters
@@ -544,6 +552,9 @@ def image_addresses(dataset: Dataset, row: ImageRow, base: str) -> dict[str, Any
         The row.
     base : str
         The distribution's base URL.
+    signer : Signer or None, optional
+        The CloudFront signer, which adds a signature to the addresses of the datasets it protects
+        and leaves every other address alone.
 
     Returns
     -------
@@ -553,16 +564,19 @@ def image_addresses(dataset: Dataset, row: ImageRow, base: str) -> dict[str, Any
     Notes
     -----
     Public, and used by both surfaces: the model surface resolves a predict's address through this
-    function, so a row is addressed one way rather than two. The key layout it builds is a fact of
-    the published distribution, and a second copy of it is a second thing to keep true.
+    function, so a row is addressed one way rather than two, and a restricted dataset is signed in
+    one place. The key layout it builds is a fact of the published distribution, and a second copy
+    of it is a second thing to keep true.
     """
+    image = _object_url(base, dataset.id, "images", row.row, row.image_ext)
+    mask = (
+        _object_url(base, dataset.id, "masks", row.row, row.mask_ext)
+        if row.mask_ext is not None
+        else None
+    )
     return {
-        "image_url": _object_url(base, dataset.id, "images", row.row, row.image_ext),
-        "mask_url": (
-            _object_url(base, dataset.id, "masks", row.row, row.mask_ext)
-            if row.mask_ext is not None
-            else None
-        ),
+        "image_url": image if signer is None else signer.sign(dataset.id, image),
+        "mask_url": mask if signer is None or mask is None else signer.sign(dataset.id, mask),
     }
 
 
@@ -670,7 +684,7 @@ def _statistics(dataset: Dataset, row: ImageRow) -> Statistics:
     return Statistics(**payload)
 
 
-def _row_summary(dataset: Dataset, row: ImageRow, base: str) -> ImageSummary:
+def _row_summary(dataset: Dataset, row: ImageRow, base: str, signer: Signer | None) -> ImageSummary:
     """Build one list entry.
 
     Parameters
@@ -681,6 +695,8 @@ def _row_summary(dataset: Dataset, row: ImageRow, base: str) -> ImageSummary:
         The row.
     base : str
         The distribution's base URL.
+    signer : Signer or None
+        The CloudFront signer, or `None` where every address is public.
 
     Returns
     -------
@@ -692,14 +708,14 @@ def _row_summary(dataset: Dataset, row: ImageRow, base: str) -> ImageSummary:
         "split": row.split,
         "width": row.width,
         "height": row.height,
-        **image_addresses(dataset, row, base),
+        **image_addresses(dataset, row, base, signer),
         "statistics": _statistics(dataset, row),
     }
     payload.update(_extras(dataset, row))
     return ImageSummary(**payload)
 
 
-def _row_detail(dataset: Dataset, row: ImageRow, base: str) -> ImageDetail:
+def _row_detail(dataset: Dataset, row: ImageRow, base: str, signer: Signer | None) -> ImageDetail:
     """Build one row's annotation response.
 
     Parameters
@@ -710,6 +726,8 @@ def _row_detail(dataset: Dataset, row: ImageRow, base: str) -> ImageDetail:
         The row.
     base : str
         The distribution's base URL.
+    signer : Signer or None
+        The CloudFront signer, or `None` where every address is public.
 
     Returns
     -------
@@ -722,7 +740,7 @@ def _row_detail(dataset: Dataset, row: ImageRow, base: str) -> ImageDetail:
         "split": row.split,
         "width": row.width,
         "height": row.height,
-        **image_addresses(dataset, row, base),
+        **image_addresses(dataset, row, base, signer),
     }
     payload.update(_extras(dataset, row))
     tags = dataset.tags.get(row.row, ())

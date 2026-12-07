@@ -58,6 +58,7 @@ from biohack_gateway.cache import CachedAnswer, ResultCache, canonical_request
 from biohack_gateway.dataset_index import Dataset
 from biohack_gateway.datasets import ObjectOut, image_addresses
 from biohack_gateway.limits import ConcurrencyGate
+from biohack_gateway.signing import Signer
 
 logger = logging.getLogger(__name__)
 
@@ -2492,7 +2493,11 @@ def _declared_machine(raw: Any) -> ComputedBy | None:
 
 
 def _resolved(
-    datasets: Mapping[str, Dataset], dataset: str, row: int, base: str
+    datasets: Mapping[str, Dataset],
+    dataset: str,
+    row: int,
+    base: str,
+    signer: Signer | None,
 ) -> tuple[str, str]:
     """Resolve an address to the public URL of its image, with the revision it was published at.
 
@@ -2506,11 +2511,14 @@ def _resolved(
         The absolute row of the pinned revision.
     base : str
         The distribution's base URL, without a trailing slash.
+    signer : Signer or None
+        The CloudFront signer, so a backend is told a URL that the distribution will actually serve.
 
     Returns
     -------
     url : str
-        The public `data.*` URL the backend is told to fetch.
+        The public `data.*` URL the backend is told to fetch, signed where the dataset is
+        restricted.
     revision : str
         The dataset's published revision, which is part of a cache key: a republish changes it, and
         the cache goes cold instead of answering about an image that has moved.
@@ -2526,7 +2534,7 @@ def _resolved(
     image = found.row_index.get(row)
     if image is None:
         raise HTTPException(status_code=404, detail="no such row")
-    return str(image_addresses(found, image, base)["image_url"]), found.revision
+    return str(image_addresses(found, image, base, signer)["image_url"]), found.revision
 
 
 class PredictInput(BaseModel):
@@ -2839,6 +2847,7 @@ def create_model_router(
     cache: ResultCache,
     slots: ConcurrencyGate,
     uploads: UploadQueue,
+    signer: Signer | None = None,
 ) -> APIRouter:
     """Build the model surface over a loaded registry and the dataset index.
 
@@ -2861,6 +2870,9 @@ def create_model_router(
     uploads : UploadQueue
         The byte budget every upload waits on. Only ``predict/upload`` touches it: a row carries no
         bytes worth counting, and making one wait for a photograph would be the wrong queue.
+    signer : Signer or None, optional
+        The CloudFront signer, so a backend receives a URL the distribution will serve for a
+        restricted dataset. `None` hands out public addresses.
 
     Returns
     -------
@@ -2974,7 +2986,7 @@ def create_model_router(
         started = time.monotonic()
         summary = registry.describe(model)
         query = _checked_query(summary, request)
-        url, revision = _resolved(datasets, body.dataset, body.row, base)
+        url, revision = _resolved(datasets, body.dataset, body.row, base, signer)
         asked = canonical_request(
             dataset=body.dataset,
             revision=revision,

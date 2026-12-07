@@ -148,6 +148,11 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
   nothing, and a picture's bytes are bounded in the container because an oversized answer is a
   machine failure here, not a request failure.
   [Prose and pictures](../references/2026110219_internvl-u-prose-and-picture-answers.md).
+- **Build a `data.*` address only in `image_addresses`.** It is the one place that knows the object
+  layout, and it is where a restricted dataset is signed, so a second builder is a second answer —
+  one the distribution refuses with `403` after the participant has been authenticated. Both surfaces
+  and the URL a backend is told to fetch already go through it.
+  [Signed prefix](../references/202612072345_gwhs-cloudfront-signed-urls.md).
 
 ## Framed pages
 
