@@ -39,5 +39,5 @@ datasets:
     license: null          # development-only rehearsal of 10 rows; the sample's card declares no license
   gwhs:
     adapter: gwhs          # image + object-level RLE and labels
-    upstream: null         # TODO: pin when the full annotation is released
+    upstream: GlobalWheat/GWHS_v1.0@afb80cbb7bd74196ef9400f9413e8d3f80257fe1
     license: cc-by-4.0     # the same terms as gwfss
