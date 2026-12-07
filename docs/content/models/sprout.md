@@ -224,11 +224,11 @@ One object per non-empty foreground class (`sprout-l-gwfss`, `sprout2-semantic`)
   mIoU** (head `0.885`, leaf `0.832`, background `0.761`, stem `0.432`; pixel accuracy `0.8905`).
   The author's evaluation on her 99/110 validation/test splits is **78.80 % / 75.10 % mIoU**.
 - **v2 (`sprout2-semantic`, 3 steps, gray centre-pad):** spot measurements on `gwfss` image 1
-  (`97.7 %`–`98.9 %` valid pixels) and `gwhs` five-symptom bench photographs (image 3440 and its
-  sample siblings) match dominant annotations on `green` (`99.9 %`, mIoU `0.914`), `bleached` (`91.5 %`, mIoU `0.867`) and `brown`
-  (`98.6 %`, mIoU `0.746`), with `black spotted` at `69.0 %` in 3 steps.
+  (`97.7 %`–`98.9 %` valid pixels) and the five-symptom bench photographs in `gwhs` (image 3440
+  among them) match dominant annotations on `green` (`99.9 %`, mIoU `0.914`), `bleached` (`91.5 %`,
+  mIoU `0.867`) and `brown` (`98.6 %`, mIoU `0.746`), with `black spotted` at `69.0 %` in 3 steps.
 - **v2 (`sprout2-instance`, 20 steps):** separates `15` `wheat head` instances on `gwfss` image 4
-  and `19` `wheat spikelet` instances on `gwhs` image 133 (against 23 annotated spikelets).
+  and `22` `wheat spikelet` instances on `gwhs` image 133 (against 23 annotated spikelets).
 
 ### Speed
 
