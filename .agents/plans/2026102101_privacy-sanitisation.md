@@ -2,8 +2,7 @@
 
 A collaborator reached the public repository, read a load script's hardcoded token, and got a `200`
 from the production gateway with it. The token is the only live credential in git, but the same files
-carry the tailnet and LAN addresses of the three backends, the room routers' node names, and ssh
-users. A committed address is permanent: rewriting `main` does not reach a clone, a fork, or an
+carry private addresses of the three backends, node names, and ssh users. A committed address is permanent: rewriting `main` does not reach a clone, a fork, or an
 archive that already holds it, and it does not un-leak a token that still works.
 
 Two rules came out of it and are already written: the constraint in
@@ -40,7 +39,7 @@ need the bundle that the first step now lists on its own line.
    repository already uses for that machine. A placeholder such as `192.0.2.10` would be worse than
    a stale real address: it looks usable, and nothing reveals that it is not.
 2. **The mapping is untracked and local.** `.agents/local/pool.md` holds alias → address, router node
-   name, tailnet address, ssh user, key path. Ignored like `.env`, so an agent can still resolve a
+   name, private address, ssh user, key path. Ignored like `.env`, so an agent can still resolve a
    backend and a reader of the repository gets a name that resolves nowhere.
 3. **Raw logs leave; aggregates stay.** The seven `.log` files are 2.1 MB and carry 8 391 of the
    8 4xx address occurrences. `client.csv`, `health.csv` and `summary*.json` are alias-only and are
@@ -70,13 +69,13 @@ repeated here — a plan that lists the addresses is the leak it describes.
 | In the repository | Becomes |
 |---|---|
 | the participant token | removed; the script reads `GW_KEY` |
-| the gateway host — tailnet address, Elastic IP, VPC address, EC2 private DNS name | `gwhs-host` |
+| the gateway host — Elastic IP, VPC address, EC2 private DNS name | `gwhs-host` |
 | each backend's LAN address | its alias: `lab-3090`, `homepc-4090`, `lab-5090` |
 | a room's LAN, and the Docker Desktop proxy behind `room-router-d` | `the laboratory LAN`, `the home LAN`, `the 5090's LAN`, `room subnets`, `the 5090's own proxy` |
 | the campus egress and its `/24` | `the campus client network` |
 | addresses that appear in a log because someone outside connected | `a client`, `a scanner` |
 | a router's node name | `room-router-a` … `room-router-f`; the home router `home-router` |
-| the laboratory PC's host name and tailnet name | `labpc-host`, `labpc-tailnet` |
+| the laboratory PC's host name | `labpc-host` |
 | the 5090's ssh alias | `lab-5090` |
 | an ssh user, and a path under the host's home | `<user>@`, `$HOME/…` |
 

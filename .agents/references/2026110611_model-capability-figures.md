@@ -138,9 +138,8 @@ the notebook converter wrote 42 cells with no diff. The page images resolve as
 ## Follow-ups
 
 - The `internvl-u` page still quotes 0.67 s for prose and 11–15 s for a picture. The first picture in
-  this pass was answered from the gateway cache; a 3090 measurement in
-  [`202611060235_lab-intel3090-internvl.md`](202611060235_lab-intel3090-internvl.md) reports about
-  49.5 s. The page was not re-timed in this change; that is a separate measurement.
+  this pass was answered from the gateway cache; a 3090 measurement reports about 49.5 s. The page
+  was not re-timed in this change; that is a separate measurement.
 - `record_notebook.py` was not run for this change. Its new output path and returned link were
   checked by reading the code and by the converter/build; the next quickstart recording will be the
   first live exercise.

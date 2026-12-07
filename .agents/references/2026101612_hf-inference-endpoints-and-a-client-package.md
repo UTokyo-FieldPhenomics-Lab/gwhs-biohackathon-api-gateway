@@ -40,8 +40,8 @@ The same ladder as the plan's resource table, so that table needs no change.
    which is not what we are doing. [`../rules/project.md`](../rules/project.md) requires a backend to
    be **never publicly reachable**, and a managed endpoint is precisely a public HTTPS URL behind a
    token, on infrastructure we do not control. Adopting it means a rule change or a second recorded
-   deviation — the same shape as the tailnet one already written into
-   [`../../deploy/README.md`](../../deploy/README.md) §1.3.
+   deviation — the same shape as the one already recorded in
+   [`../../deploy/README.md`](../../deploy/README.md).
 
 ## The one property that would change the cost model
 
@@ -56,8 +56,8 @@ and any stretch the pool is expected to sit idle — which is most of the next s
 
 ## What it does not change
 
-Nothing about transport. A managed endpoint joins neither the gateway's VPC nor the tailnet, so it is
-the one candidate that satisfies none of the three transports the plan allows. If it is ever adopted,
+Nothing about transport. A managed endpoint joins neither the gateway's VPC nor any private link, so
+it is the one candidate that satisfies none of the three transports the plan allows. If it is ever adopted,
 the deviation is the entry to write, not the protocol.
 
 ## Deferred: a client package instead of only curl

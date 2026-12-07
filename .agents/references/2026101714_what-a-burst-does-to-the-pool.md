@@ -1,9 +1,8 @@
 # What a burst does to the pool
 
 Measured 2026-10-17 on the deployed gateway (`biohackathon-api-server`, `eu-central-1`) with three
-backends serving `sam3.1-meta`: `lab-5090`, `lab-3090`, `homepc-4090`. Two of them were brought up by
-[`2026101713_homepc-4090-becomes-a-backend.md`](2026101713_homepc-4090-becomes-a-backend.md); `homepc`
-was added as the third entry of `models.json` for the test and has stayed.
+backends serving `sam3.1-meta`: `lab-5090`, `lab-3090`, `homepc-4090`. `homepc` was added as the
+third entry of `models.json` for the test and stayed.
 
 The question was whether the pool needs a queue and a load balancer. It needed neither: it needed one
 line of routing and one `async` removed.

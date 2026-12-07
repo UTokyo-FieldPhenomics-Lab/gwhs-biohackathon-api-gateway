@@ -12,8 +12,8 @@ plus the docs that name the command.
 Issuing a token is a human action taken a handful of times before an event and a few times during it.
 A public surface whose whole purpose is to mint credentials would be the most dangerous thing on the
 host, would need a second secret to protect itself, and would enter an API contract that is frozen for
-the event. A command on the host uses the path that already exists — SSH or the tailnet, addressed and
-key-only — and it can run as the same user that owns the pool file, so there is no privilege boundary
+the event. A command on the host uses the path that already exists — SSH, addressed and key-only — and
+it can run as the same user that owns the pool file, so there is no privilege boundary
 to cross and no service account to invent.
 
 It is also the producer half of the authentication work: the file this writes is the file that work

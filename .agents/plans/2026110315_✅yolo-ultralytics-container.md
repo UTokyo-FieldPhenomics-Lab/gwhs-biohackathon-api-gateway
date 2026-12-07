@@ -27,9 +27,7 @@ id and nothing else.
       form, and `play?model=yolo26-ultralytics` reads `YOLO → v26-ultralytics / v26-seg-ultralytics`.
 - [x] Grouping simplified to one source after the fact: family/label/order are host fields that
       `GET /models` publishes, and `play.js` carries no family table.
-      [Reference](../references/2026110316_yolo-ultralytics-pair.md)
-- [x] Record the ports in `.agents/rules/backend-pool.md` and `deploy/gpu-backends-local.md`;
-      write the reference note.
+- [x] Record the ports in `.agents/rules/backend-pool.md`.
 
 ## Decisions already taken
 

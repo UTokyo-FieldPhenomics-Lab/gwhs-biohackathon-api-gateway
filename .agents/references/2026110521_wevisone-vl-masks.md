@@ -1,8 +1,8 @@
 # WeVisOne-VL: masks work, after one fp16 fix
 
 Whether Tencent's `WeVisOne-VL-4B` can turn a text prompt into instance masks on wheat, measured on
-the DGX's V100. The machine itself is [`2026110418_dgx-station-v100-reachable.md`](2026110418_dgx-station-v100-reachable.md),
-which recorded the earlier finding that it "detects and points" but had not produced a mask.
+a V100. The earlier finding, on the same card, was that it "detects and points" but had not produced
+a mask.
 
 ## What ran
 

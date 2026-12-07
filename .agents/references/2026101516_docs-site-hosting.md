@@ -7,8 +7,7 @@ the runbook the operator follows is [`../../deploy/README.md`](../../deploy/READ
 ## Objective
 
 One URL a participant can be given before the event, serving curated documentation, independent of
-the gateway host, which is on demand and whose Elastic IP one measured network cannot reach at all
-([`2026101513_host-unreachable-from-the-utokyo-network.md`](2026101513_host-unreachable-from-the-utokyo-network.md)).
+the gateway host, which is on demand and whose Elastic IP one measured network could not reach at all.
 
 ## Decisions, and what each rests on
 
@@ -187,9 +186,7 @@ Two more things came out of the same measurements:
 `npx chrome-devtools-mcp@latest` with no arguments, so it drives a *local* Chromium — which reaches
 `docs.global-wheat.com` but not `api.*` from the campus network, so the live frame still cannot be
 inspected from here. *(Corrected 2026-10-16: `api.*` is reachable from this campus — the failure was
-the host's own reply path, see
-[`2026101513_host-unreachable-from-the-utokyo-network.md`](2026101513_host-unreachable-from-the-utokyo-network.md);
-a local Chromium now reaches both.)* Pointing it at the machine that can reach the API host is a
+the host's own reply path; a local Chromium now reaches both.)* Pointing it at the machine that can reach the API host is a
 one-line change: run
 Chromium there with `--remote-debugging-port=9222`, tunnel it (`ssh -N -L 9222:127.0.0.1:9222 <host>`),
 and pass `--browser-url http://127.0.0.1:9222` to the MCP.

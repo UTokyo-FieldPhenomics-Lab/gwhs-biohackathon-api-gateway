@@ -230,8 +230,8 @@ exactly one waiter, `LinkRate` follows a fake clock.
 3. Load test at 50 teams, through the gateway only: 70 % row / 30 % upload, uploads at 200 KB / 1 MB /
    10 MB, ten minutes, mixed models. Measure hit rate, p50/p95 by mode, 429 count, peak
    `bytes_in_flight`, and cache size.
-4. Record in `.agents/references/`: the load test against the r3 baseline
-   (`2026101923_gpu-occupancy/run_*_r3`), and a separate note with the three client benchmark
+4. Record in `.agents/references/`: the load test against its baseline, and a separate note with the
+   three client benchmark
    numbers, the fixture sizes, and the machine they ran on.
 
 Acceptance:

@@ -8,8 +8,7 @@ on-prem half is [`../../deploy/gpu-backends-local.md`](../../deploy/gpu-backends
 
 ## What the account held when this started
 
-The GPU service quota (`All G and VT instances`, 32 vCPU) was granted after the case recorded in
-[`../plans/2026101609_gpu-compute-plane.md`](../plans/2026101609_gpu-compute-plane.md) sat unassigned
+The GPU service quota (`All G and VT instances`, 32 vCPU) was granted after a case sat unassigned
 for four days. `g6.xlarge` is 4 vCPU, so quota was never the constraint here.
 
 ## The run, in order, with what it measured
@@ -178,8 +177,7 @@ had to travel. It was tagged and pushed straight to ECR from Manjaro —
 `sha256:cfd6be9f…c98b` — which also settled a claim this file made earlier.
 
 **The campus uplink is not 192 KB/s.** That figure came from an `rsync` to a Frankfurt instance *through
-the tailnet jump host*, i.e. it measured Tokyo→host latency and the overlay, not the workstation's own
-link. A direct `docker push` to ECR in eu-central-1 measured **3.7–5.7 MB/s (30–45 Mbps)**, which makes
+the gateway host*, i.e. it measured Tokyo→host latency, not the workstation's own link. A direct `docker push` to ECR in eu-central-1 measured **3.7–5.7 MB/s (30–45 Mbps)**, which makes
 a one-off push of an already-built image the cheaper path whenever the image exists locally, and the
 in-cloud build the cheaper path when it does not (there the base image and the wheels arrive at
 datacenter speed, and only the layers leave).

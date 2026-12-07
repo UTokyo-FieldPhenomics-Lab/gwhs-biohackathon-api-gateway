@@ -31,8 +31,7 @@ Checked with a key from the local token pool; no value is recorded here.
   `What it is not` and documents `computed_by.dtype`, and Nano Banana's `What it is and is not for`
   now precedes `Limits and cost`. The parameter tables were regenerated from the recorded
   `GET /models` and were already current.
-- **Rules and runbook.** The dead campus-egress link in `gateway.md` now names
-  `202610291100`; `clients.md` records the 180-second generation timeout; `models.md` names the
+- **Rules and runbook.** `clients.md` records the 180-second generation timeout; `models.md` names the
   four routes; `gateway.md` says a generation always takes a lane in the handler. `backend-pool.md`
   spells out the model sets instead of "all five"/"all three" and records the 2026-11-05 `/pool`
   observation. `deploy/README.md` describes the full indices, and

@@ -83,9 +83,7 @@ document is verifiable by `curl --resolve`, but the last click-through belongs t
 reach `api.*`.
 
 *(Corrected 2026-10-16: the campus drops nothing. The host's replies to `the campus client network` were routed
-into the tailnet by an accepted subnet route, so `api.*` was reachable from here only over the
-tailnet; the advertisement is gone and the public path works from this campus — see
-[`2026101513_host-unreachable-from-the-utokyo-network.md`](2026101513_host-unreachable-from-the-utokyo-network.md).)*
+by a subnet route; that advertisement is gone and the public path works from this campus.)*
 
 ## Second pass: where the field lives, and what a reader meets first
 
@@ -126,10 +124,7 @@ out to have a mechanism worth writing down.
 The one thing never verified from here was the real frame at <https://docs.global-wheat.com/interactive/>:
 this campus network drops the path that resolves `api.*` to its public address, so the frame came up
 empty in every earlier attempt. *(2026-10-16: that reading was wrong — see the correction above; the
-frame is reachable over the public path from this campus now.)* How it was reached from here belongs
-to that network and is written down separately, as a workaround rather than a practice:
-[`2026101513_host-unreachable-from-the-utokyo-network.md`](2026101513_host-unreachable-from-the-utokyo-network.md).
-What matters for this reference page is what the live page then did, against the deployed `951ff40`:
+frame is reachable over the public path from this campus now.)* What matters for this reference page is what the live page then did, against the deployed `951ff40`:
 
 | check | result |
 |---|---|
@@ -170,8 +165,7 @@ refactor that introduced it was committed but not yet deployed.
 ## Driving the frame from a network that cannot reach `api.*`
 
 Kept as a fallback, not a practice: the public path is what a participant uses, and it works from
-this campus now ([`2026101513_host-unreachable-from-the-utokyo-network.md`](2026101513_host-unreachable-from-the-utokyo-network.md)).
-When a machine can reach `docs.*` but not `api.*`, the frame's origin has to be redirected, and two
+this campus now. When a machine can reach `docs.*` but not `api.*`, the frame's origin has to be redirected, and two
 things bite:
 
 - **The name has to stay on the wire.** A browser sends no SNI for an IP literal, and `deploy/Caddyfile`

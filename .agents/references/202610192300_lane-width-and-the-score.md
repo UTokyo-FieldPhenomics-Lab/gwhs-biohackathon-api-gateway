@@ -110,7 +110,7 @@ level — so the slices can be checked against what they were cut from. The code
    where `run.py` looks for it (`$HOME/gw-test/gateway.log` on `gwhs-host`): copy
    `gateway/src/biohack_gateway` to `$HOME/gw-test/gateway/src/`, then run uvicorn with
    `BIOHACK_MAX_CONCURRENT_PER_TOKEN=0` and the backend token from `~/.config/biohack-gateway/env`,
-   bound to `0.0.0.0:8001`. The security group does not open that port; the tailnet is the only way in.
+   bound to `0.0.0.0:8001`. The security group does not open that port.
 2. Put four images in `images/` beside `run.py` — `gwfss_0007.png`, `gwhd_0003.jpg`,
    `gwhs-temp_0004.png`, `gwhs-temp_0009.jpg`, 178–664 KB — taken from the `data.*` URLs of the rows
    they are named after. They are dataset content and are not archived here.

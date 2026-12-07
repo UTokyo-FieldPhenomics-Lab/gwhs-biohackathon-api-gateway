@@ -21,10 +21,9 @@ the December region together with the European compute leg on 10/20**.
 | SSM agent | `amazon-ssm-agent 3.3.5390.0`, active, `EC2 registration was successful` | **Debian images do not ship the agent** — it had to be installed by hand |
 | Public IP | Elastic IP `gwhs-host`, associated | confirmed twice: IMDS `public-ipv4` and the instance's own view of its egress address |
 | Domain | `global-wheat.com`, DNS at お名前.com (`01–04.dnsv.jp`) | `api.*` A → the EIP; `data.*` not created yet |
-| Tailnet address | `gwhs-host` (`biohackathon-api-server`) | |
 | Volume | one root volume, grown online 8 → 40 GiB | a second 50 GiB volume was tried, then retired |
 | Checkout | `/opt/gwhs-biohackathon-api-gateway`, owned by `admin` | |
-| Listening sockets | `sshd` on 0.0.0.0:22, `tailscaled` on the tailnet IPs, `systemd-resolved` | no gateway, no TLS yet |
+| Listening sockets | `sshd` on 0.0.0.0:22, `systemd-resolved` | no gateway, no TLS yet |
 | Installed tooling | `git`, `uv 0.13.0` (symlinked into `/usr/local/bin`) | `caddy` absent — bootstrap for it not yet run |
 
 ## The second volume, and why it was retired
@@ -59,35 +58,11 @@ Two procedural notes worth keeping:
 | Measurement | Result |
 |---|---|
 | TCP RTT, Tokyo client → instance:80 | 256 / 289 / 373 ms |
-| Tailscale DERP latency from the instance | `fra` 1.2 ms, `tok` 216.9 ms, `syd` no probe |
-| `tailscale ping aliyun-tokyo-server` (from the instance) | `via DERP(tok) in 226 ms`, `direct connection not established` |
-
-**Interpretation, and a correction to earlier reasoning.** For this pair the relayed path costs
-almost nothing in latency: 226 ms relayed against a physical floor of roughly 220 ms. The
-reason to want a direct path is **throughput and jitter** (DERP is a shared relay), not
-latency. Do not spend further time on direct connectivity for interactive or small-payload
-work; revisit it only when bulk transfer (model weights, image batches) is on the table.
-
-Direct connectivity was not achieved, and the local side has been ruled out: an inbound UDP
-41641 rule was added, and `tailscale ping` still reported `direct connection not established`.
-The blocker is therefore at the Tokyo end — an Alibaba Cloud security group, or a university NAT
-that is symmetric or refuses inbound UDP. `tailscale netcheck` on that peer would say which:
-`UDP: false` or `MappingVariesByDestIP: true` means the direct path is hopeless.
-
-That inbound UDP rule was then **removed**: with the latency penalty measured at roughly nothing,
-it buys only throughput, and nothing on this host moves bulk data yet. Re-add it together with
-bulk transfer (model weights, image batches) and confirm with `tailscale ping`, not by assumption.
 
 ## How the host is reached
 
 `ssh -i <key> admin@gwhs-host` works, as does the same over the public IP. Debian's
 official images use the `admin` user, not `ec2-user`.
-
-Important distinction: this is **plain OpenSSH reached over the Tailscale interface**, not
-the Tailscale SSH feature. `tailscale debug prefs` reports `"RunSSH": false`, and the server
-banner is `SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u1`. Enabling Tailscale SSH
-(`tailscale set --ssh`) would remove the need for sshd and for key material, and is worth
-doing before December — but **only after an ACL rule restricts it**, see below.
 
 ## Lessons
 
@@ -102,13 +77,6 @@ doing before December — but **only after an ACL rule restricts it**, see below
 - **CloudFront certificates must be requested in `us-east-1`**, whatever the origin region is.
   This applies to the `data.*` distribution only — `api.*` terminates TLS on the host with a
   Caddy/ACME certificate and never touches ACM.
-- **The tailnet is shared.** It carries devices owned by other people (`labvpn@`,
-  `labdevices@`, `guowei@`). Both the `/_internal/*` surface and any Tailscale SSH access
-  inherit that audience, so tags and ACLs must narrow it; the internal token is a second lock,
-  never the first.
-- **Server nodes must have key expiry disabled** (admin console → Machines → Disable key
-  expiry). Expiry is time-based, not activity-based: a host stopped for months drops off the
-  tailnet exactly when it is needed as the out-of-band way back in.
 
 ## Open items
 
@@ -116,14 +84,8 @@ doing before December — but **only after an ACL rule restricts it**, see below
   option rather than a temporary exception. Removing it is a choice, not a cleanup.
 - Allocate an Elastic IP; the auto-assigned public IPv4 changes on stop/start, and the host is
   meant to be stopped outside event windows.
-- Inbound UDP 41641 was added and removed again; see the connectivity section above before
-  re-adding it.
-- Onboard the candidate GPU backends (`lab-pc`, `home-pc`) to the tailnet. They are not on it
-  yet, and their reachability from Frankfurt is the measurement the December region decision
-  actually needs.
-- `deploy/` still owes the systemd unit and the Caddy configuration. `install-tailscale.sh` and
-  `prepare-host.sh` have landed; the volume-mount step is no longer needed, the second volume
-  having been retired.
+- `deploy/` still owes the systemd unit and the Caddy configuration. `prepare-host.sh` has
+  landed; the volume-mount step is no longer needed, the second volume having been retired.
 - **Do not point a certificate at a name whose cached address is stale.** `api.global-wheat.com`
   had just been set to the Elastic IP, but public resolvers still answered with the previous,
   now-released auto-assigned address for the length of its 3600 s TTL. ACME validates by
