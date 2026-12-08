@@ -282,7 +282,8 @@ class Client {
    * The bytes to upload: the resizer's answer, or the original where it declined.
    * @param {string} model
    * @param {Blob|File|Uint8Array|ArrayBuffer} image
-   * @param {object} params The model's parameters, read for `imgsz`.
+   * @param {object} params The model's parameters, read for its frame-size parameter (`imgsz` or
+   *   `side`).
    * @returns {Promise<Blob|File|Uint8Array|ArrayBuffer>}
    */
   async #prepared(model, image, params) {
@@ -302,11 +303,11 @@ class Client {
   /**
    * The side the model will actually run at, derived from its own declaration rather than invented.
    *
-   * It is `min(imgsz, the model's ceiling)` when the caller passes `imgsz` and the model declares
-   * that parameter, and the model's published `resolution` otherwise — 1008 for `sam3.1-meta`,
-   * 512 for `gwfss-segformer-b4`, which offers no `imgsz` at all. `null` where the declaration
-   * could not be read or publishes no side: the caller then sends the original and lets the predict
-   * call report the error in the API's own words.
+   * It is `min(value, the model's ceiling)` when the caller passes `imgsz` or `side` and the model
+   * declares that parameter, and the model's published `resolution` otherwise — 1008 for
+   * `sam3.1-meta`, 512 for `gwfss-segformer-b4`, which offers no frame-size parameter at all.
+   * `null` where the declaration could not be read or publishes no side: the caller then sends the
+   * original and lets the predict call report the error in the API's own words.
    * @param {string} model
    * @param {object} params
    * @returns {Promise<?number>}
@@ -315,12 +316,15 @@ class Client {
     const detail = await this.#declaration(model);
     const resolution = Number(detail?.resolution);
     if (!(resolution > 0)) return null;
-    const given = Number(params.imgsz);
-    if (params.imgsz == null || !(given > 0)) return resolution;
-    const declared = (detail.parameters ?? []).find((parameter) => parameter.name === "imgsz");
-    if (!declared) return resolution;
-    const ceiling = declaration_ceiling(declared);
-    return ceiling ? Math.min(given, ceiling) : given;
+    for (const name of ["imgsz", "side"]) {
+      const given = Number(params[name]);
+      if (params[name] == null || !(given > 0)) continue;
+      const declared = (detail.parameters ?? []).find((parameter) => parameter.name === name);
+      if (!declared) continue;
+      const ceiling = declaration_ceiling(declared);
+      return ceiling ? Math.min(given, ceiling) : given;
+    }
+    return resolution;
   }
 
   /**
@@ -608,12 +612,13 @@ function defined(options) {
 }
 
 /**
- * The largest side a model's `imgsz` parameter accepts.
+ * The largest side a model's frame-size parameter accepts.
  *
  * A model publishes the sides it was run at, and a value above the largest runs at it rather than
  * being refused, so the list is the ceiling. `maximum` is the fallback for a declaration that
- * carries no list; `null` leaves the caller's own value to stand.
- * @param {object} parameter The `imgsz` entry of a model's `parameters`.
+ * carries no list — a backbone's `side` publishes a range that way; `null` leaves the caller's own
+ * value to stand.
+ * @param {object} parameter The `imgsz` or `side` entry of a model's `parameters`.
  * @returns {?number}
  */
 function declaration_ceiling(parameter) {

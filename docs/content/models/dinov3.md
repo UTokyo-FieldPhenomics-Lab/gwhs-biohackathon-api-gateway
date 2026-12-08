@@ -124,10 +124,11 @@ The H+ takes the same call with `dinov3-vith16plus`; its default side is 384.
 <!-- parameters:dinov3-vith16plus:end -->
 
 `side` is the **longer side of the frame**, not a square: the shorter side follows the image's aspect
-ratio, and each dimension is floored to a multiple of 16. A 4:6 photograph at `side=512` runs at
-336 × 512, so its grid is 21 × 32, not 32 × 32. A larger value than the id's maximum is answered at the
-maximum with `resolution_clamped` in `warnings`. Asking for 500 on a square image answers `496`,
-because the frame is floored to a multiple of 16 as well.
+ratio, and each dimension is floored to a multiple of 16. It is not a task model's `imgsz`, which
+names the square the network runs at; `side` names one side and keeps the picture's shape. A 4:6
+photograph at `side=512` runs at 336 × 512, so its grid is 21 × 32, not 32 × 32. A larger value than
+the id's maximum is answered at the maximum with `resolution_clamped` in `warnings`. Asking for 500 on
+a square image answers `496`, because the frame is floored to a multiple of 16 as well.
 
 ## What comes back
 

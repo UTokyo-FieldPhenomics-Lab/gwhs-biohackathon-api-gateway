@@ -18,6 +18,13 @@ const SAM = {
   parameters: [{name: "imgsz", type: "enum", default: 1008, values: [672, 784, 896, 1008]}],
 };
 const SEGFORMER = {id: "gwfss-segformer-b4", resolution: 512, parameters: []};
+const DINO = {
+  id: "dinov3-vitl16",
+  resolution: 512,
+  parameters: [
+    {name: "side", type: "number", default: 512, minimum: 224, maximum: 768},
+  ],
+};
 
 /**
  * A transport that answers the declaration and the upload, and records both.
@@ -92,6 +99,14 @@ test("imgsz is capped by the side the model was run at", async () => {
   await client.predict_file("sam3.1-meta", new Uint8Array([1]), {imgsz: 2000});
   assert.deepEqual(sides, [504, 1008]);
   assert.equal(sides.length, 2);
+});
+
+test("a backbone's side sets the target and is capped by its declared maximum", async () => {
+  const {client, sides} = uploading({"dinov3-vitl16": DINO});
+  await client.predict_file("dinov3-vitl16", new Uint8Array([1]));
+  await client.predict_file("dinov3-vitl16", new Uint8Array([1]), {side: 536});
+  await client.predict_file("dinov3-vitl16", new Uint8Array([1]), {side: 1000});
+  assert.deepEqual(sides, [512, 536, 768]);
 });
 
 test("a model without imgsz is resized to its published resolution, not to 1008", async () => {

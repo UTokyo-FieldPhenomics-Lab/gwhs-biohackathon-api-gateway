@@ -46,7 +46,9 @@ def photo(
     return encoded.getvalue()
 
 
-def declaration(model: str, side: int, *, imgsz: bool = False) -> dict[str, Any]:
+def declaration(
+    model: str, side: int, *, imgsz: bool = False, backbone: bool = False
+) -> dict[str, Any]:
     """Build a ``GET /models/{id}`` body, reduced to what the client reads.
 
     Parameters
@@ -58,6 +60,8 @@ def declaration(model: str, side: int, *, imgsz: bool = False) -> dict[str, Any]
     imgsz : bool
         Whether it declares the ``imgsz`` parameter, as ``sam3.1-meta`` does and
         ``gwfss-segformer-b4`` does not.
+    backbone : bool
+        Whether it declares the ``side`` parameter of a DINOv3 backbone.
 
     Returns
     -------
@@ -68,6 +72,17 @@ def declaration(model: str, side: int, *, imgsz: bool = False) -> dict[str, Any]
     if imgsz:
         parameters.append(
             {"name": "imgsz", "type": "number", "values": [672, 784, 896, 1008], "default": 1008}
+        )
+    if backbone:
+        parameters.append(
+            {
+                "name": "side",
+                "type": "number",
+                "default": 512,
+                "minimum": 224,
+                "maximum": 768,
+                "above_maximum": "clamp",
+            }
         )
     return {
         "id": model,
@@ -157,6 +172,27 @@ def test_imgsz_moves_the_target_and_still_travels_as_a_parameter() -> None:
     with Image.open(io.BytesIO(uploaded(session)[1])) as sent:
         assert max(sent.size) == 504
     assert session.calls[-1]["params"] == {"imgsz": 504}
+
+
+def test_a_backbone_side_sets_the_target_and_is_capped_by_its_maximum() -> None:
+    """DINOv3's parameter is `side`, not `imgsz`: the client reads the declaration, not one name."""
+    client, session = make(
+        [
+            Reply(200, declaration("dinov3-vitl16", 512, backbone=True)),
+            Reply(200, {"model": "dinov3-vitl16", "objects": []}),
+            Reply(200, {"model": "dinov3-vitl16", "objects": []}),
+        ]
+    )
+
+    client.predict_file("dinov3-vitl16", photo(), side=536)
+    with Image.open(io.BytesIO(uploaded(session)[1])) as sent:
+        assert 512 < max(sent.size) <= 536
+    assert session.calls[-1]["params"] == {"side": 536}
+
+    client.predict_file("dinov3-vitl16", photo(), side=1000)
+    with Image.open(io.BytesIO(uploaded(session)[1])) as sent:
+        assert max(sent.size) == 768
+    assert session.calls[-1]["params"] == {"side": 1000}, "the clamp belongs to the model"
 
 
 def test_a_model_that_publishes_512_gets_512_not_1008(tmp_path: Path) -> None:

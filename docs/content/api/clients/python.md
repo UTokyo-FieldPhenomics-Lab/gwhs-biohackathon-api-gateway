@@ -36,6 +36,23 @@ for found in answer["objects"]:
 
 `gwhs-temp` is the ten-image development sample of `gwhs`; the released set takes the same call. On your own photograph, use `predict_file("sam3.1-meta", "photo.jpg", prompt="wheat head")`.
 
+## Your own image
+
+`predict_file` takes a path or an **encoded image file** as `bytes` — JPEG, PNG, WebP, TIFF or GIF. A
+loaded Pillow image or NumPy array is not an image file on its own, so encode it first:
+
+```python
+from io import BytesIO
+
+buffer = BytesIO()
+image.convert("RGB").save(buffer, format="JPEG", quality=95)   # image: PIL.Image
+answer = client.predict_file("dinov3-vitl16", buffer.getvalue(), side=512)
+```
+
+For a NumPy array, `Image.fromarray(array)` first. `array.tobytes()` is raw pixels, not a file, and
+the API refuses it. The client still resizes the encoded bytes to the model's side before sending,
+unless you pass `resize_before_submit=False`.
+
 ## Pass model parameters
 
 A model's parameters are keyword arguments with the names `GET /models/<id>` publishes. An unknown

@@ -23,6 +23,11 @@ Package: `clients/`. Shared constraints are in [`project.md`](project.md); distr
   test, and a new answer field needs its decoder in Python, JavaScript and Java in the same change. A
   client that silently drops a field is a client that disagrees with the server.
   [Contract test](../../gateway/tests/test_clients_contract.py).
+- **Derive an upload's pre-resize side from the declaration, not one parameter name.** Read the
+  caller's `imgsz` or `side` when the model declares it, cap it at that parameter's ceiling, and fall
+  back to the published `resolution`. A backbone's `side` is a longer side; a task model's `imgsz`
+  is a square. Curl has no pre-resize; the server's frame is authoritative.
+  [The bug](../references/2026120907_client-side-resize.md).
 - **A generation is a method on every client, with its own timeout.** `generate(model, prompt=…)`
   posts to `/models/{id}/generate` with the parameters in the query and no body. It waits up to
   180 seconds — the gateway's three-minute cap — while an ordinary call defaults to 60. The method

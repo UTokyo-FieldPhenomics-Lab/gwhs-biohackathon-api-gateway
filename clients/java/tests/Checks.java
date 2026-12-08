@@ -214,6 +214,22 @@ public final class Checks {
                     "a model that publishes 512 gets 512",
                     Math.max(segformer.getWidth(), segformer.getHeight()) == 512);
 
+            client.predict_file("dinov3-vitl16", portrait, "photo.jpg", Map.of("side", 536));
+            BufferedImage backbone = decode(uploadedImage());
+            check(
+                    "a backbone side sets the upload target",
+                    Math.max(backbone.getWidth(), backbone.getHeight()) > 512
+                            && Math.max(backbone.getWidth(), backbone.getHeight()) <= 536);
+            check(
+                    "and the side still travels as a parameter",
+                    seen.get(seen.size() - 1).contains("side=536"));
+
+            client.predict_file("dinov3-vitl16", portrait, "photo.jpg", Map.of("side", 1000));
+            BufferedImage capped = decode(uploadedImage());
+            check(
+                    "a backbone side is capped by its declared maximum",
+                    Math.max(capped.getWidth(), capped.getHeight()) == 768);
+
             try {
                 client.model("nope");
                 check("a refusal raises", false);
@@ -433,6 +449,13 @@ public final class Checks {
             case "/models/gwfss-segformer-b4" ->
                     answer =
                             "{\"id\":\"gwfss-segformer-b4\",\"resolution\":512,\"declared\":true,\"parameters\":[]}";
+            case "/models/dinov3-vitl16" ->
+                    answer =
+                            "{\"id\":\"dinov3-vitl16\",\"resolution\":512,\"declared\":true,\"parameters\":["
+                                    + "{\"name\":\"side\",\"type\":\"number\",\"default\":512,"
+                                    + "\"minimum\":224,\"maximum\":768,\"above_maximum\":\"clamp\"}]}";
+            case "/models/dinov3-vitl16/predict/upload" ->
+                    answer = "{\"model\":\"dinov3-vitl16\",\"objects\":[]}";
             case "/models/sam3.1-meta/predict", "/models/sam3.1-meta/predict/upload" ->
                     answer =
                             "{\"model\":\"sam3.1-meta\",\"objects\":[{\"idx\":0,\"category\":\"head\","

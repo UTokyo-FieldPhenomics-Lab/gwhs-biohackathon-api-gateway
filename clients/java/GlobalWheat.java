@@ -456,8 +456,9 @@ public final class GlobalWheat {
          *
          * <p>The image is resized to the side the model runs at before it is sent, because the
          * model resizes every input it receives anyway: a larger upload buys no resolution, only
-         * time on the wire. The target is the model's own — {@code imgsz} where you pass it and
-         * the model declares it, otherwise the {@code resolution} the model publishes.
+         * time on the wire. The target is the model's own — {@code imgsz} or {@code side} where you
+         * pass it and the model declares it, capped by that parameter's ceiling, otherwise the
+         * {@code resolution} the model publishes.
          *
          * @param model the model id
          * @param image the bytes: JPEG, PNG, WebP, TIFF or GIF, at most 15 MB; the API decides the
@@ -547,7 +548,7 @@ public final class GlobalWheat {
          * Work out the side this model would resize the image to anyway.
          *
          * @param model the model id
-         * @param params the caller's parameters, which may carry {@code imgsz}
+         * @param params the caller's parameters, which may carry {@code imgsz} or {@code side}
          * @return the side to resize to, or {@code 0} where the model declared nothing to derive
          *     it from and the original bytes should travel
          */
@@ -556,12 +557,17 @@ public final class GlobalWheat {
             if (declared == null) {
                 return 0;
             }
-            int ceiling = declaredCeiling(declared);
-            Object requested = params == null ? null : params.get("imgsz");
-            // A caller's imgsz is capped by the ceiling the model declared: a larger value would be
-            // clamped by the model, and resizing to it would send pixels nobody uses.
-            if (requested instanceof Number number && ceiling > 0) {
-                return Math.min(Math.max(1, number.intValue()), ceiling);
+            for (String name : List.of("imgsz", "side")) {
+                Object requested = params == null ? null : params.get(name);
+                if (!(requested instanceof Number number) || number.intValue() <= 0) {
+                    continue;
+                }
+                int ceiling = declaredCeiling(declared, name);
+                if (ceiling > 0) {
+                    // A caller's value is capped by the ceiling the model declared: a larger value
+                    // would be clamped by the model, and resizing to it would send pixels nobody uses.
+                    return Math.min(number.intValue(), ceiling);
+                }
             }
             if (declared.get("resolution") instanceof Number resolution
                     && resolution.intValue() > 0) {
@@ -571,23 +577,24 @@ public final class GlobalWheat {
         }
 
         /**
-         * Read the largest side a model declared it runs at.
+         * Read the largest value a model declared for one side-like parameter.
          *
          * @param declared a {@code GET /models/{id}} body
-         * @return the ceiling of its {@code imgsz} parameter, or {@code 0} where it declares none
+         * @param name the parameter to read, {@code imgsz} or {@code side}
+         * @return its ceiling, or {@code 0} where the model does not declare that parameter
          */
-        private static int declaredCeiling(Map<String, Object> declared) {
+        private static int declaredCeiling(Map<String, Object> declared, String name) {
             Object parameters = declared.get("parameters");
             if (!(parameters instanceof List<?> entries)) {
                 return 0;
             }
             for (Object entry : entries) {
                 if (!(entry instanceof Map<?, ?> parameter)
-                        || !"imgsz".equals(parameter.get("name"))) {
+                        || !name.equals(parameter.get("name"))) {
                     continue;
                 }
-                // imgsz publishes the sides it was actually run at, as a list, rather than a range:
-                // the ceiling is the largest of them.
+                // `imgsz` publishes the sides it was actually run at as a list; `side` publishes a
+                // range with `maximum`. Either way the largest accepted value is the ceiling.
                 if (parameter.get("values") instanceof List<?> values && !values.isEmpty()) {
                     Object last = values.get(values.size() - 1);
                     if (last instanceof Number number) {

@@ -531,9 +531,10 @@ class Client:
 
         The image is resized to the side the model runs at before it is sent, because the model
         resizes every input it receives anyway: a larger upload buys no resolution, only time on the
-        wire. The target is the model's own — ``imgsz`` where you pass it and the model declares it,
-        otherwise the ``resolution`` the model publishes — so the pixels the network sees are the
-        ones it would have produced from the full image.
+        wire. The target is the model's own — ``imgsz`` or ``side`` where you pass it and the model
+        declares it, capped by that parameter's ceiling, otherwise the ``resolution`` the model
+        publishes — so the pixels the network sees are the ones it would have produced from the full
+        image.
 
         Parameters
         ----------
@@ -541,7 +542,10 @@ class Client:
             The model id.
         image : str or pathlib.Path or bytes
             The file to send, as a path or already in memory. JPEG, PNG, WebP, TIFF or GIF, at most
-            15 MB and 50 megapixels; the API decides by the bytes rather than by a declared type.
+            15 MB and 50 megapixels; the API decides by the bytes rather than by a declared type. A
+            ``bytes`` value must be an encoded image file: save a Pillow image to a buffer, and turn
+            a NumPy array into one with ``PIL.Image.fromarray`` first — ``ndarray.tobytes()`` is raw
+            pixels, not a file.
         resize_before_submit : bool, optional
             Resize before sending. ``False`` sends the file untouched, which is the documented
             opt-out for a caller who wants the original bytes on the wire.
@@ -621,7 +625,7 @@ class Client:
         model : str
             The model id.
         params : mapping
-            The parameters the caller passed, which may carry ``imgsz``.
+            The parameters the caller passed, which may carry ``imgsz`` or ``side``.
 
         Returns
         -------
@@ -631,18 +635,21 @@ class Client:
 
         Notes
         -----
-        The number is derived, never invented: a caller's ``imgsz`` is capped by the ceiling the
-        model declared, because a larger value would be clamped by the model and resizing to it
-        would send pixels nobody uses. Without ``imgsz`` the model's published ``resolution`` is the
-        answer, since that is the side its own preprocessing picks.
+        The number is derived, never invented: a caller's ``imgsz`` or ``side`` is capped by the
+        ceiling the model declared for that parameter, because a larger value would be clamped by
+        the model and resizing to it would send pixels nobody uses. Without either, the model's
+        published ``resolution`` is the answer, since that is the side its own preprocessing picks.
         """
         declared = self._declaration(model)
         if declared is None:
             return None
-        ceiling = _declared_side(declared)
-        requested = _as_side(params.get("imgsz"))
-        if requested is not None and requested > 0 and ceiling is not None:
-            return min(requested, ceiling)
+        for name in ("imgsz", "side"):
+            requested = _as_side(params.get(name))
+            if requested is None or requested <= 0:
+                continue
+            ceiling = _declared_ceiling(declared, name)
+            if ceiling is not None:
+                return min(requested, ceiling)
         resolution = declared.get("resolution")
         if isinstance(resolution, int) and resolution > 0:
             return resolution
@@ -994,9 +1001,7 @@ def _crop_to_frame(picture: Image.Image, frame: Mapping[str, Any] | None) -> Ima
     return picture.crop(box)
 
 
-def decode_image(
-    field: Mapping[str, Any], frame: Mapping[str, Any] | None = None
-) -> Image.Image:
+def decode_image(field: Mapping[str, Any], frame: Mapping[str, Any] | None = None) -> Image.Image:
     """Decode a model's ``image`` object into a Pillow image.
 
     Parameters
@@ -1124,29 +1129,32 @@ def _decode_features(body: dict[str, Any]) -> None:
     features["grid"] = decode_features(features)
 
 
-def _declared_side(declared: Mapping[str, Any]) -> int | None:
-    """Read the largest side a model declared it runs at.
+def _declared_ceiling(declared: Mapping[str, Any], name: str) -> int | None:
+    """Read the largest value a model declared for one side-like parameter.
 
     Parameters
     ----------
     declared : mapping
         A ``GET /models/{id}`` body.
+    name : str
+        The parameter to read, ``imgsz`` or ``side``.
 
     Returns
     -------
     int or None
-        The ceiling of the model's ``imgsz`` parameter, or ``None`` where it declares no such
-        parameter — a model that resizes to one fixed side publishes that side as ``resolution``
-        instead, and has no knob to cap.
+        The ceiling of that parameter, or ``None`` where the model does not declare it — a model
+        that resizes to one fixed side publishes that side as ``resolution`` instead, and has no
+        knob to cap.
     """
     parameters = declared.get("parameters")
     if not isinstance(parameters, list):
         return None
     for parameter in parameters:
-        if not isinstance(parameter, dict) or parameter.get("name") != "imgsz":
+        if not isinstance(parameter, dict) or parameter.get("name") != name:
             continue
-        # `imgsz` publishes the sides it was actually run at, as a list, rather than a range: the
-        # ceiling is the largest of them, and a value above it is clamped by the model anyway.
+        # `imgsz` publishes the sides it was actually run at, as a list, rather than a range; `side`
+        # publishes a range with `maximum`. Either way the largest accepted value is the ceiling,
+        # and a value above it is clamped by the model anyway.
         values = parameter.get("values")
         if isinstance(values, list) and values:
             return int(values[-1])
