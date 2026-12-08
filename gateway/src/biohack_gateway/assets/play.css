@@ -292,6 +292,19 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85em;
 }
+/* A sentence field counts itself against the ceiling its model declared: `137/120` beside the text,
+   in the same muted monospace as a slider's readout, and in the refusal's red once the sentence no
+   longer fits. The page never trims the text to make the count agree — the reader shortens it, or
+   the request answers with the gateway's own sentence. */
+#play #parameters .limit {
+  flex: none;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+#play #parameters .limit.bad {
+  color: var(--bad);
+}
 
 /* A set of two to four exclusive values is a segmented control rather than a dropdown: every choice
    is on screen, so a reader sees the shape of the decision instead of the one value it happens to

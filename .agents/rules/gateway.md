@@ -181,6 +181,12 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
   field red with the reason in its `title`, and the last list that parsed stays drawn. The gateway's
   copy stays the authority; this one only decides what the picture draws.
   [Points on the picture](../references/2026110316_play-points-on-the-picture.md).
+- **Count a text parameter against its declared ceiling while it is typed.** The field carries
+  `n/max` from the declaration and turns red past it, so a limit is met before Run rather than after
+  a refusal. Do not set `maxlength`: the browser would stop a paste at the ceiling and drop the tail
+  without a word, and a phrase carried from a model with a longer ceiling arrives whole on purpose.
+  The gateway still refuses, in its own sentence.
+  [Ceiling hint](../references/2026120816_play-prompt-ceiling.md).
 - **Keep a geometry switch in the row of the list it switches, and let it drop its words before its
   place.** Each list's switch is moved into that parameter's cell and the pair takes the control
   column; in a narrow row the two icons stay and the labels go, each button keeping an `aria-label`

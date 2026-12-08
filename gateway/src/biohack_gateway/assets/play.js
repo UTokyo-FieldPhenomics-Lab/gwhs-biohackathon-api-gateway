@@ -531,9 +531,11 @@
       // A sentence is typed, not pasted into one line: a text parameter whose ceiling is a sentence
       // gets a field that wraps. `max_length` is the only thing that decides this, so a short label
       // stays an input and a sentence becomes a textarea, without the page naming either of them.
+      // No `maxlength`: the browser would stop a paste at the ceiling and drop the rest without a
+      // word, and a sentence that a model will refuse is the reader's to shorten. `limitHint` counts
+      // it as it is typed instead.
       input = document.createElement("textarea");
       input.rows = String(Math.min(5, Math.max(2, Math.ceil((parameter.max_length || 120) / 90))));
-      if (typeof parameter.max_length === "number") input.maxLength = parameter.max_length;
       if (value !== null && value !== undefined) input.value = String(value);
     } else {
       input = document.createElement("input");
@@ -571,6 +573,29 @@
     input.addEventListener("input", show);
     show();
     return output;
+  };
+
+  // A sentence field says how much of its declared ceiling it holds, counted as it is typed, because
+  // the alternative is a reader learning the limit from a refusal after a call. The number is the
+  // declaration's and the count is of the text the request would carry — `readValue` trims, so the
+  // count trims too. A phrase carried from a model whose ceiling was longer arrives whole and is over
+  // this one: the field turns red rather than being cut, and the gateway remains the authority that
+  // refuses, in its own sentence. A model that declares no ceiling gets no hint.
+  const limitHint = (parameter, input) => {
+    if (parameter.type !== "text" || typeof parameter.max_length !== "number") return null;
+    const hint = document.createElement("span");
+    hint.className = "limit";
+    hint.title = `this model takes at most ${parameter.max_length} characters`;
+    const show = () => {
+      const length = input.value.trim().length;
+      const over = length > parameter.max_length;
+      hint.textContent = length + "/" + parameter.max_length;
+      hint.classList.toggle("bad", over);
+      input.setAttribute("aria-invalid", String(over));
+    };
+    input.addEventListener("input", show);
+    show();
+    return hint;
   };
 
   // Whether the picture's boxes answer to the mouse. It is a switch rather than a lock on the input:
@@ -627,21 +652,15 @@
       if (parameter.type === "text") {
         input.addEventListener("input", () => phraseMemory.write(input.value.trim()));
       }
-      // A phrase carried from a model whose limit was longer arrives whole: cutting it silently would
-      // answer a different question than the one on screen, and dropping it would lose the text. The
-      // field says the limit here and the request's own refusal says the rest.
-      if (parameter.type === "text" && typeof input.value === "string"
-        && typeof parameter.max_length === "number"
-        && input.value.length > parameter.max_length) {
-        input.setAttribute("aria-invalid", "true");
-        input.title = `this model takes at most ${parameter.max_length} characters`;
-      }
-      // One cell per row: the control and, for a slider, the number it is on. A grid places cells,
-      // not controls, and a readout left loose would take a row of its own.
+      // One cell per row: the control and, for a slider, the number it is on — and for a sentence
+      // field with a declared ceiling, how much of it the sentence already takes. A grid places
+      // cells, not controls, and a readout left loose would take a row of its own.
       const cell = document.createElement("span");
       cell.className = "control";
       cell.append(input);
       if (input.type === "range") cell.append(readoutFor(input));
+      const limit = limitHint(parameter, input);
+      if (limit) cell.append(limit);
       label.append(name, cell);
       parameters.append(label);
       fields.push({name: parameter.name, type: parameter.type, input, read: () => readValue(input)});
