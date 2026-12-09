@@ -198,6 +198,18 @@
             image_size: "1K",
           },
         },
+        {
+          // The same request shape on the release's own sample: one spikelet per mask, which is
+          // what the model draws when the phrase names a spikelet rather than a head.
+          label: "spikelet masks",
+          dataset: "gwhs",
+          row: 4,
+          demo: true,
+          params: {
+            prompt: "generate instance segmentation masks for wheat spikelets in the proposed image",
+            image_size: "1K",
+          },
+        },
       ],
     },
     "nano-banana-2.1": {geometry: false, masks: false, results: true},

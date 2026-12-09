@@ -140,14 +140,20 @@ curl -s -X POST -H "X-API-Key: $KEY" \
   -o /tmp/picture.json
 ```
 
-The playground's `segmentation masks` example on `nano-banana-3` carries `demo: true`, which means
-the page expects that exact call to already be in the gateway's cache. Warm it once, so the chip is
-the three-second answer it claims rather than a paid 15-second one:
+The playground's two examples on `nano-banana-3` carry `demo: true`, which means the page expects
+each exact call to already be in the gateway's cache: the chip draws the answer after a three-second
+wait instead of spending a credit. The cache key is the query as the page sends it, and the page sends
+every parameter's declared default too — so `aspect_ratio=auto` is part of the key and the warm call
+must name it. Warm both chips once after a deployment whose cache entry is gone:
 
 ```sh
-curl -s -H "X-API-Key: $KEY" -X POST \
-  "https://api.global-wheat.com/models/nano-banana-3/predict?prompt=generate%20segmentation%20masks%20for%20wheat%20head%20in%20the%20proposed%20image&image_size=1K" \
-  -H "Content-Type: application/json" -d '{"dataset":"gwfss","row":3}' -o /tmp/masks.json
+for row in "gwfss 3 generate%20segmentation%20masks%20for%20wheat%20head%20in%20the%20proposed%20image" \
+           "gwhs 4 generate%20instance%20segmentation%20masks%20for%20wheat%20spikelets%20in%20the%20proposed%20image"; do
+  set -- $row
+  curl -s -H "X-API-Key: $KEY" -X POST \
+    "https://api.global-wheat.com/models/nano-banana-3/predict?prompt=$3&aspect_ratio=auto&image_size=1K" \
+    -H "Content-Type: application/json" -d "{\"dataset\":\"$1\",\"row\":$2}" -o "/tmp/chip-$1-$2.json"
+done
 ```
 
 The body carries `objects: []`, one `image` whose `data` decodes to a PNG, and a line in
