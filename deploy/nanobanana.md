@@ -73,6 +73,10 @@ is visible in `docker inspect`, and a `COPY` is visible in the history of every 
 
 ## 4. The run line
 
+Confirm the tag is on the host before removing the container that is serving: `docker images
+nanobanana-backend` must list the tag the run line names. Removing first and finding the image absent
+leaves the ids answering nothing until it is fixed.
+
 ```sh
 sudo docker run -d --name nanobanana --restart unless-stopped \
   -p 127.0.0.1:8010:8010 \
@@ -131,7 +135,7 @@ The directory must show four rows with `backends_up: 1`, and each row's paramete
 `prompt`, `aspect_ratio` and `image_size`. Then one generation:
 
 ```sh
-curl -s -H "X-API-Key: $KEY" \
+curl -s -X POST -H "X-API-Key: $KEY" \
   "https://api.global-wheat.com/models/nano-banana-3/generate?prompt=a%20wheat%20field&image_size=1K" \
   -o /tmp/picture.json
 ```
