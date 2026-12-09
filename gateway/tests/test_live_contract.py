@@ -323,6 +323,7 @@ def test_an_unknown_model_is_not_found(client: httpx.Client) -> None:
         "internvl-u",
         "nano-banana-2",
         "nano-banana-2.1",
+        "nano-banana-3",
         "nano-banana-pro",
         "sam3.1-meta",
         "sprout-l-gwfss",

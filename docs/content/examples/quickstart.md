@@ -492,7 +492,7 @@ answer.
 | [`dinov3-vith16plus`](../models/dinov3.md) | `client.predict("dinov3-vith16plus", "gwfss", 0, side=384)` | `embedding` and `features` |
 | [`yolo26-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-ultralytics", "photo.jpg")` | COCO boxes; empty on a wheat image |
 | [`yolo26-seg-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-seg-ultralytics", "photo.jpg")` | COCO boxes and masks; empty on a wheat image |
-| [Nano Banana](../models/nano-banana.md) — `nano-banana-2.1` · `nano-banana-2` · `nano-banana-pro` | `client.generate("nano-banana-2.1", prompt="a wheat field at golden hour", aspect_ratio="16:9", image_size="1K")` | a picture in `image`; the same call with either other id |
+| [Nano Banana](../models/nano-banana.md) — `nano-banana-3` · `nano-banana-2.1` · `nano-banana-2` · `nano-banana-pro` | `client.generate("nano-banana-3", prompt="a wheat field at golden hour", aspect_ratio="16:9", image_size="1K")` | a picture in `image`; the same call with either other id |
 
 `gwhs-temp` remains the ten-image development sample; the calls above use the released `gwhs`
 image 133, which is the same photograph. The two

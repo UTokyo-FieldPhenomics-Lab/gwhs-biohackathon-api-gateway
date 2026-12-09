@@ -29,7 +29,7 @@ you and nothing runs on your machine.
 | dense features or one descriptor per picture | [`dinov3-vitl16`](dinov3.md) or [`dinov3-vith16plus`](dinov3.md) |
 | COCO boxes, or boxes with instance masks | [`yolo26-ultralytics`](yolo.md) or [`yolo26-seg-ultralytics`](yolo.md) |
 | a description of a picture | [`internvl-u`](internvl-u.md) |
-| a new picture, or an edit of one | [`nano-banana-2.1`](nano-banana.md) |
+| a new picture, or an edit of one | [`nano-banana-3`](nano-banana.md) |
 
 Each link goes to the page that covers the id. The sections below say what each model is and where it
 runs.
@@ -45,7 +45,7 @@ These are upstream checkpoints, not trained on this project's data: they answer 
 | [`sam3.1-meta`](sam3.1-meta.md) | SAM 3.1 — text-prompted segmentation, [Meta's own code and checkpoint](https://github.com/facebookresearch/sam3) | `segmentation` · `detection` | 672 / 784 / 896 / 1008 px square |
 | [`wevisone-vl-4b`](wevisone-vl-4b.md) | WeVisOne-VL-4B — text-prompted **instance** masks from [Tencent's own code and checkpoint](https://github.com/Tencent/WeVisOne-VL); the phrase you type is the class, and there is no confidence score | `segmentation` · `open-vocabulary` | your image's own size, up to 4 MP; masks decoded on a 1024 canvas |
 | [`internvl-u`](internvl-u.md) | InternVL-U — a 4B unified multimodal model, [MIT weights](https://huggingface.co/InternVL-U/InternVL-U); answers in prose, or produces and edits a picture | `vision-language` · `text-to-image` · `image-editing` | 1024 px on the longer side at most; `text` takes no size |
-| **Nano Banana** — [`nano-banana-2.1`](nano-banana.md) · [`nano-banana-2`](nano-banana.md) · [`nano-banana-pro`](nano-banana.md) | Google's hosted image models, served through Vertex AI: a picture from a prompt, or an edit of one you send | `text-to-image` · `image-editing` | 512 px – 2K on the longer side, depending on the id |
+| **Nano Banana** — [`nano-banana-3`](nano-banana.md) · [`nano-banana-2.1`](nano-banana.md) · [`nano-banana-2`](nano-banana.md) · [`nano-banana-pro`](nano-banana.md) | Google's hosted image models, served through Vertex AI: a picture from a prompt, or an edit of one you send | `text-to-image` · `image-editing` | 512 px – 2K on the longer side, depending on the id |
 | **YOLO26** — [`yolo26-ultralytics`](yolo.md) · [`yolo26-seg-ultralytics`](yolo.md) | Ultralytics' YOLO26 at the COCO checkpoints: a fast detector, and the same model with an instance-mask head; nothing trained on wheat | `detection` · `segmentation` | 640 / 1024 / 1280 px square |
 | **DINOv3** — [`dinov3-vitl16`](dinov3.md) · [`dinov3-vith16plus`](dinov3.md) | [ViT-L/16](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m) and [ViT-H+/16](https://huggingface.co/facebook/dinov3-vith16plus-pretrain-lvd1689m) — one backbone at two checkpoints for dense features and a CLS descriptor, both LVD-1689M; no head, no classes | `features` | 224–768 px (L) / 224–640 px (H+) on the longer side; defaults 512 / 384 |
 

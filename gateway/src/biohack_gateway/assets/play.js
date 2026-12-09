@@ -181,10 +181,11 @@
     // model without this entry.
     "dinov3-vitl16": {geometry: false, masks: false, results: true},
     "dinov3-vith16plus": {geometry: false, masks: false, results: true},
-    // One product line, three tiers: 2.1 is the cheaper default, 2 the earlier checkpoint, Pro the
-    // largest. They are different upstream models, not checkpoints of one; the picker still sends
-    // the id, and the answer is the same `ModelPrediction` every model answers.
-    "nano-banana-2.1": {
+    // One product line, four tiers: 3 is the newer checkpoint at 2.1's price and the one the picker
+    // offers first, 2.1 the older one it succeeds, 2 the earliest, Pro the largest. They are
+    // different upstream models, not checkpoints of one; the picker still sends the id, and the
+    // answer is the same `ModelPrediction` every model answers.
+    "nano-banana-3": {
       geometry: false, masks: false, results: true,
       examples: [
         {
@@ -199,6 +200,7 @@
         },
       ],
     },
+    "nano-banana-2.1": {geometry: false, masks: false, results: true},
     "nano-banana-2": {geometry: false, masks: false, results: true},
     "nano-banana-pro": {geometry: false, masks: false, results: true},
     "internvl-u": {

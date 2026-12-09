@@ -1,8 +1,8 @@
 # Nano Banana
 
-<!-- models: nano-banana-2 nano-banana-2.1 nano-banana-pro -->
+<!-- models: nano-banana-3 nano-banana-2.1 nano-banana-2 nano-banana-pro -->
 
-Three image models from Google, served through **Vertex AI**: a picture from a prompt, a new version
+Four image models from Google, served through **Vertex AI**: a picture from a prompt, a new version
 of a picture you already have, or a picture with masks or boxes drawn into it. The weights are
 Google's and run on Google's hardware; nothing is downloaded to you.
 
@@ -25,21 +25,22 @@ draw segmentation masks and boxes on `gwfss` image 3 (`row` 3). The masks and bo
 returned picture, not `objects`: the answer's list stays empty. Each panel is one call, not a chat
 session.
 
-### The three ids
+### The four ids
 
-| property | `nano-banana-2.1` | `nano-banana-2` | `nano-banana-pro` |
-|---|---|---|---|
-| offers | 1K, 2K | 512, 1K, 2K | 1K |
-| one 1K picture, list price | $0.0336 | $0.0672 | $0.134 |
-| team allowance, 1K pictures | 200 | 100 | 50 |
+| property | `nano-banana-3` | `nano-banana-2.1` | `nano-banana-2` | `nano-banana-pro` |
+|---|---|---|---|---|
+| offers | 1K, 2K | 1K, 2K | 512, 1K, 2K | 1K |
+| one 1K picture, list price | $0.0336 | $0.0336 | $0.0672 | $0.134 |
+| team allowance, 1K pictures | 200 | 200 | 100 | 50 |
 
-The three ids are one product line at three tiers. **`nano-banana-2.1`** is the cheaper default and the
-one to reach for; **`nano-banana-2`** is the earlier checkpoint, served for comparison; and
-**`nano-banana-pro`** is the largest and most expensive. The prices are the upstream list prices at 1K;
-the allowance is counted in credits, where one 1K 2.1 picture is one, a 2K picture costs 1.5, one on
-`nano-banana-2` costs 2, and one on `nano-banana-pro` costs 4.
+The four ids are one product line at four tiers. **`nano-banana-3`** is the newer checkpoint at 2.1's
+price and the one to reach for; **`nano-banana-2.1`** is the checkpoint it succeeds, served for
+comparison; **`nano-banana-2`** is the earlier one; and **`nano-banana-pro`** is the largest and most
+expensive. The prices are the upstream list prices at 1K; the allowance is counted in credits, where
+one 1K picture on 3 or 2.1 is one, a 2K picture costs 1.5, one on `nano-banana-2` costs 2, and one on
+`nano-banana-pro` costs 4.
 
-**[Try the 2.1](https://api.global-wheat.com/play?model=nano-banana-2.1)** — it is selected already,
+**[Try the 3](https://api.global-wheat.com/play?model=nano-banana-3)** — it is selected already,
 and the image's photograph is what the prompt changes. The `results` eye shows the picture the model
 produced.
 
@@ -170,8 +171,18 @@ measurement.
 
 ## Parameters
 
-All three answer the same three parameters, and they ride in the **query string**: the request is one
+All four answer the same three parameters, and they ride in the **query string**: the request is one
 URL, with no body.
+
+### `nano-banana-3`
+
+<!-- parameters:nano-banana-3:start -->
+| parameter | default | accepts | what it does |
+|---|---|---|---|
+| `prompt` | — | text, at most 300 characters | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
+| `aspect_ratio` | `auto` | `auto`, `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | The shape of the answer. `auto` keeps the frame of the picture you sent on an edit — the canvas is extended to the nearest supported ratio and the answer maps back to it — and is 1:1 for a generate. Any other value asks for a new frame: the answer is then a reframe and does not align with the picture you sent. |
+| `image_size` | `1K` | `1K`, `2K` | The longer side of the picture. The list is what this deployment offers, not the upstream model's full range: 4K is left out because its answer can exceed the gateway's payload ceiling. |
+<!-- parameters:nano-banana-3:end -->
 
 ### `nano-banana-2.1`
 

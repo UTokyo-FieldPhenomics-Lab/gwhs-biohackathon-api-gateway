@@ -19,9 +19,9 @@ repo-wide invariants are in [`project.md`](project.md) and are not repeated here
   revision. The environment and its verification are what this rule protects, not the runtime. Do not
   require a VPN client, and do not leave a model process unsupervised.
 - **A managed-API family may share one loopback port with path prefixes.** One process on the gateway
-  host serves `nano-banana-2`, `nano-banana-2.1` and `nano-banana-pro` on `127.0.0.1:8010`, each
-  prefix its own base URL and declaration, because one process owns one upstream quota and one
-  ledger. A GPU container keeps one host port per model.
+  host serves `nano-banana-3`, `nano-banana-2.1`, `nano-banana-2` and `nano-banana-pro` on
+  `127.0.0.1:8010`, each prefix its own base URL and declaration, because one process owns one
+  upstream quota and one ledger. A GPU container keeps one host port per model.
   [Runbook](../../deploy/nanobanana.md).
 - **A rented node arrives by one of two paths, and neither is an overlay.** Inside the gateway's own
   VPC (`eu-central-1`) a security group scopes the backend ports to the gateway; anywhere else — the

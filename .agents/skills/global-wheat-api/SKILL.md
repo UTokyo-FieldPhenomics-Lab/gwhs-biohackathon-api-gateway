@@ -52,7 +52,7 @@ addresses with no key. Dataset bytes never come from `api.*`; uploads and genera
 | dense features or a CLS vector | `dinov3-vitl16`, `dinov3-vith16plus` |
 | COCO boxes or instance masks | `yolo26-ultralytics`, `yolo26-seg-ultralytics` |
 | prose, a picture or an edit of one | `internvl-u` |
-| a prompt-only picture | `nano-banana-2.1`, `nano-banana-2`, `nano-banana-pro` |
+| a prompt-only picture | `nano-banana-3`, `nano-banana-2.1`, `nano-banana-2`, `nano-banana-pro` |
 
 This table is current, not exhaustive: `GET /models` is the live list.
 

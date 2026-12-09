@@ -1,7 +1,7 @@
 # The Nano Banana backend, on the gateway host
 
-One container beside the gateway, listening on `127.0.0.1:8010`. It serves the three hosted ids —
-`nano-banana-2`, `nano-banana-2.1`, `nano-banana-pro` — and the compute is Google's: the process
+One container beside the gateway, listening on `127.0.0.1:8010`. It serves the four hosted ids —
+`nano-banana-3`, `nano-banana-2.1`, `nano-banana-2`, `nano-banana-pro` — and the compute is Google's: the process
 holds no weights and no card, and it authenticates to Vertex AI with a mounted service account. The
 gateway reaches it like any other backend; the difference is that the machine is the host it already
 runs on, and the thing being spent is money rather than GPU time.
@@ -89,16 +89,23 @@ sudo docker run -d --name nanobanana --restart unless-stopped \
 - `/state` is the only writable path, and it holds the ledger.
 - `--read-only` and `--tmpfs /tmp` keep Pillow's scratch out of the image.
 
-## 5. Register the three ids on the gateway
+## 5. Register the four ids on the gateway
 
 `~/.config/biohack-gateway/models.json` is host state, not a repository file. Add one entry per id,
-each naming the prefix the container serves:
+each naming the prefix the container serves. The `family`, `label` and `order` are what the
+playground's second control groups and sorts: `order: 0` is the member a reader lands on when they
+choose the family, so the recommended checkpoint carries it.
 
 ```json
 {
-  "nano-banana-2": ["http://127.0.0.1:8010/nano-banana-2"],
-  "nano-banana-2.1": ["http://127.0.0.1:8010/nano-banana-2.1"],
-  "nano-banana-pro": ["http://127.0.0.1:8010/nano-banana-pro"]
+  "nano-banana-3": {"urls": ["http://127.0.0.1:8010/nano-banana-3"],
+    "family": "Nano Banana", "label": "3", "order": 0},
+  "nano-banana-2.1": {"urls": ["http://127.0.0.1:8010/nano-banana-2.1"],
+    "family": "Nano Banana", "label": "2.1", "order": 1},
+  "nano-banana-2": {"urls": ["http://127.0.0.1:8010/nano-banana-2"],
+    "family": "Nano Banana", "label": "2", "order": 2},
+  "nano-banana-pro": {"urls": ["http://127.0.0.1:8010/nano-banana-pro"],
+    "family": "Nano Banana", "label": "Pro", "order": 3}
 }
 ```
 
@@ -116,17 +123,27 @@ budget needs this restart, not a request.
 ## 6. Verify
 
 ```sh
-curl -s http://127.0.0.1:8010/nano-banana-2.1/health          # the declaration, no token
+curl -s http://127.0.0.1:8010/nano-banana-3/health            # the declaration, no token
 curl -s -H "X-API-Key: $KEY" https://api.global-wheat.com/models
 ```
 
-The directory must show three rows with `backends_up: 1`, and each row's parameters must list
+The directory must show four rows with `backends_up: 1`, and each row's parameters must list
 `prompt`, `aspect_ratio` and `image_size`. Then one generation:
 
 ```sh
 curl -s -H "X-API-Key: $KEY" \
-  "https://api.global-wheat.com/models/nano-banana-2.1/generate?prompt=a%20wheat%20field&image_size=1K" \
+  "https://api.global-wheat.com/models/nano-banana-3/generate?prompt=a%20wheat%20field&image_size=1K" \
   -o /tmp/picture.json
+```
+
+The playground's `segmentation masks` example on `nano-banana-3` carries `demo: true`, which means
+the page expects that exact call to already be in the gateway's cache. Warm it once, so the chip is
+the three-second answer it claims rather than a paid 15-second one:
+
+```sh
+curl -s -H "X-API-Key: $KEY" -X POST \
+  "https://api.global-wheat.com/models/nano-banana-3/predict?prompt=generate%20segmentation%20masks%20for%20wheat%20head%20in%20the%20proposed%20image&image_size=1K" \
+  -H "Content-Type: application/json" -d '{"dataset":"gwfss","row":3}' -o /tmp/masks.json
 ```
 
 The body carries `objects: []`, one `image` whose `data` decodes to a PNG, and a line in
@@ -141,7 +158,7 @@ the canvas's. Naming `aspect_ratio` instead answers without `frame` and with a `
 
 | variable | what it does |
 |---|---|
-| `BIOHACK_NANOBANANA_TEAM_CREDITS` | lifetime allowance per team; 1K 2.1 = 1, 2K 2.1 = 1.5, NB2 1K = 2, Pro 1K = 4 |
+| `BIOHACK_NANOBANANA_TEAM_CREDITS` | lifetime allowance per team; 1K NB3 or NB2.1 = 1, 2K = 1.5, NB2 1K = 2, Pro 1K = 4 |
 | `BIOHACK_NANOBANANA_BALANCE_JPY` | the pot's starting figure |
 | `BIOHACK_NANOBANANA_BALANCE_FLOOR_JPY` | the reserve; at it, every team is refused |
 | `BIOHACK_NANOBANANA_DAILY_JPY` | the daily circuit breaker, reset at Japan midnight |
