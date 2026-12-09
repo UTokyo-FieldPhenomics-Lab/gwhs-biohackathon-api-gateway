@@ -71,6 +71,7 @@ nav = [
       { "Specialized models" = [
           { "gwfss-segformer-b4" = "models/gwfss-segformer-b4.md" },
           { "SPROUT" = "models/sprout.md" },
+          { "GWHS Mask2Former" = "models/gwhs-mask2former.md" },
           { "tasselnetv4" = "models/tasselnetv4.md" },
       ] },
   ] },

@@ -489,6 +489,7 @@ answer.
 | [`wevisone-vl-4b`](../models/wevisone-vl-4b.md) | `client.predict("wevisone-vl-4b", "gwhs", 133, prompt="wheat head")` | instances, each with a mask; no score |
 | [`internvl-u`](../models/internvl-u.md) | `client.predict("internvl-u", "gwhs", 133, prompt="Describe this image.", mode="text")` | prose in `answer` |
 | [`sprout-l-gwfss`](../models/sprout.md) | `client.predict("sprout-l-gwfss", "gwfss", 4)` | one mask per organ |
+| [GWHS Mask2Former](../models/gwhs-mask2former.md) — `gwhs-mask2former-structure` · `gwhs-mask2former-symptom` | `client.predict("gwhs-mask2former-structure", "gwhs", 3440)` | one mask per spikelet by position (or symptom with the second id) |
 | [`dinov3-vith16plus`](../models/dinov3.md) | `client.predict("dinov3-vith16plus", "gwfss", 0, side=384)` | `embedding` and `features` |
 | [`yolo26-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-ultralytics", "photo.jpg")` | COCO boxes; empty on a wheat image |
 | [`yolo26-seg-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-seg-ultralytics", "photo.jpg")` | COCO boxes and masks; empty on a wheat image |

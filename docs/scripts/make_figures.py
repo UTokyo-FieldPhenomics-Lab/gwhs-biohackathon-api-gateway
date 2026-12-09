@@ -67,12 +67,21 @@ STROKES = (                     # one outline colour per object, cycled, on top 
     (170, 120, 255),
 )
 HALO = (18, 18, 22)             # drawn under every stroke: green on green needs a dark edge to show
-CATEGORY_COLOURS = {
+CATEGORY_COLOURS = {                # the structure head's seven classes, as the dataset spells them
     "spikelet_-_side1": (50, 255, 132),
     "spikelet_-_side2": (50, 132, 255),
     "spikelet_-_terminal": (214, 255, 50),
+    "spikelet_-_terminal_underdeveloped": (120, 60, 220),
     "spikelet _-_underdeveloped_side1": (255, 138, 0),
+    "spikelet _-_underdeveloped_side2": (0, 200, 160),
     "peduncle": (255, 45, 85),
+}
+SYMPTOM_COLOURS = {                 # the symptom head's five classes, in the SPROUT card's hues
+    "Green-Spikelet": (0, 170, 0),
+    "Bleached-Spikelet": (0, 255, 255),
+    "Bleached-spikelet-black-spots": (170, 85, 255),
+    "Brown-Spikelet": (0, 170, 170),
+    "Blackened-Spikelet": (70, 130, 255),
 }
 
 
@@ -427,6 +436,7 @@ def main() -> None:
         draw_gwfss(images["gwfss"], images["gwfss_mask"], classes)
         draw_prediction(images["gwfss4"], images["gwfss4_mask"], classes)
         draw_sprout_family(images["gwfss4"], images["gwhs9"], images["instance"], classes)
+        draw_gwhs_mask2former(images["gwhs9"], client)
         draw_dinov3(images["gwfss4"], client)
         draw_sam31(images["gwhd4"], client)
         draw_tasselnet(images["gwhd4"], client)
@@ -624,11 +634,11 @@ def draw_sprout_family(
         "wheat leaf": (214, 255, 50),
     }
     symptom_colours = {
-        "green wheat spikelet": (0, 170, 0),
-        "bleached wheat spikelet": (0, 255, 255),
-        "black spotted wheat spikelet": (170, 85, 255),
-        "brown wheat spikelet": (0, 170, 170),
-        "blackened wheat spikelet": (70, 130, 255),
+        "green wheat spikelet": SYMPTOM_COLOURS["Green-Spikelet"],
+        "bleached wheat spikelet": SYMPTOM_COLOURS["Bleached-Spikelet"],
+        "black spotted wheat spikelet": SYMPTOM_COLOURS["Bleached-spikelet-black-spots"],
+        "brown wheat spikelet": SYMPTOM_COLOURS["Brown-Spikelet"],
+        "blackened wheat spikelet": SYMPTOM_COLOURS["Blackened-Spikelet"],
     }
 
     sem_gwfss = tint(
@@ -656,6 +666,29 @@ def draw_sprout_family(
             columns=2,
         ),
         MODELS / "sprout-tasks.jpg",
+    )
+
+
+def draw_gwhs_mask2former(image: Image.Image, client: global_wheat.Client) -> None:
+    """The two heads on one ear: each spikelet's place on the ear, then its symptom.
+
+    The two ids are one family over one set of instances, so the same photograph and the same panel
+    size put their answers beside each other. Every mask is decoded by the client; this figure only
+    colours what the answer carries.
+    """
+    structure = client.predict("gwhs-mask2former-structure", "gwhs-temp", 9)
+    symptom = client.predict("gwhs-mask2former-symptom", "gwhs-temp", 9)
+    save(
+        figure(
+            (panel(image, 420, 420), "the image", "INPUT"),
+            (panel(instance_overlay(image, structure["objects"], (50, 255, 132),
+                                    CATEGORY_COLOURS), 420, 420),
+             f"structure — {len(structure['objects'])} instances", "MODEL"),
+            (panel(instance_overlay(image, symptom["objects"], (0, 170, 0),
+                                    SYMPTOM_COLOURS), 420, 420),
+             f"symptom — {len(symptom['objects'])} instances", "MODEL"),
+        ),
+        MODELS / "gwhs-mask2former-tasks.jpg",
     )
 
 

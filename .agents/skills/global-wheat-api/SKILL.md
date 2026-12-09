@@ -48,6 +48,7 @@ addresses with no key. Dataset bytes never come from `api.*`; uploads and genera
 | open-vocabulary instance masks | `wevisone-vl-4b` |
 | semantic organ masks | `gwfss-segformer-b4`, `sprout-l-gwfss`, `sprout2-semantic` |
 | instance masks (open-vocab) | `sam3.1-meta`, `wevisone-vl-4b`, `sprout2-instance` |
+| single-ear spikelet instances (structure / symptom) | `gwhs-mask2former-structure`, `gwhs-mask2former-symptom` |
 | a count from exemplar boxes | `tasselnetv4` |
 | dense features or a CLS vector | `dinov3-vitl16`, `dinov3-vith16plus` |
 | COCO boxes or instance masks | `yolo26-ultralytics`, `yolo26-seg-ultralytics` |

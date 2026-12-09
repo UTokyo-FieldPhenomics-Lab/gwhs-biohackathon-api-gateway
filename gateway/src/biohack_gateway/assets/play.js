@@ -175,6 +175,22 @@
         {label: "spikelets", dataset: "gwhs", row: 133, params: {prompt: "wheat spikelet"}},
       ],
     },
+    // Two heads over one set of spikelet instances: the structure head names each spikelet's place on
+    // the ear, the symptom head its colour. Both answer boxes and masks, so both eyes stay on; the
+    // legend is where the class strings and their scores are read. The chip is the sample ear the
+    // model page's figure uses, whose copy in the release is `gwhs` row 3440.
+    "gwhs-mask2former-structure": {
+      legend: true,
+      examples: [
+        {label: "one ear, 7 classes", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.5}},
+      ],
+    },
+    "gwhs-mask2former-symptom": {
+      legend: true,
+      examples: [
+        {label: "one ear, 5 symptoms", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.5}},
+      ],
+    },
     // A backbone has no objects and no mask; what it publishes is the grid its `results` eye draws.
     // `results` is the layer for a model's pixel output, whatever shape it takes: a feature grid
     // tinted over the photograph, or a picture that replaces it. The eye is hidden again for every

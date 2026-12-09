@@ -1,17 +1,19 @@
 # Models
 
-Nine models answer today — fifteen ids, because SPROUT is served across three checkpoints (v1
+Ten models answer today — eighteen ids, because SPROUT is served across three checkpoints (v1
 `sprout-l-gwfss`, v2 `sprout2-semantic` and `sprout2-instance`), DINOv3 at two checkpoints, Nano
-Banana at three tiers, and YOLO26 with and without a mask head.
+Banana at four tiers, GWHS Mask2Former across two heads, and YOLO26 with and without a mask head.
 
 Six are general-purpose: text- and geometry-prompted segmentation, open-vocabulary instance masks,
 prose and picture answers, feature backbones, hosted image generation, and COCO detection and
 instance segmentation.
 
-Three are specialized for wheat and plant phenotyping. `gwfss-segformer-b4` and SPROUT v1
+Four are specialized for wheat and plant phenotyping. `gwfss-segformer-b4` and SPROUT v1
 (`sprout-l-gwfss`) label every pixel of a wheat canopy as head, stem or leaf, SPROUT v2
 (`sprout2-semantic`, `sprout2-instance`) adds open-vocabulary semantic and instance segmentation
-across crops and single-ear symptoms, and `tasselnetv4` counts what you show it an example of.
+across crops and single-ear symptoms, GWHS Mask2Former (`gwhs-mask2former-structure`,
+`gwhs-mask2former-symptom`) separates each spikelet of one ear by position or symptom, and
+`tasselnetv4` counts what you show it an example of.
 
 Most calls send an image address, or your own photograph, and get the answer back. The Nano Banana
 ids also take a prompt with no image at all, through `POST /models/<id>/generate`. No weights travel to
@@ -25,6 +27,7 @@ you and nothing runs on your machine.
 | open-vocabulary instance masks | [`wevisone-vl-4b`](wevisone-vl-4b.md) |
 | every pixel labelled as head, stem or leaf | [`gwfss-segformer-b4`](gwfss-segformer-b4.md) or [`SPROUT`](sprout.md) |
 | open-vocabulary crop or single-ear masks | [`sprout2-semantic`](sprout.md) or [`sprout2-instance`](sprout.md) |
+| the position or symptom of each spikelet on one ear | [`GWHS Mask2Former`](gwhs-mask2former.md) |
 | a count, from a few example boxes | [`tasselnetv4`](tasselnetv4.md) |
 | dense features or one descriptor per picture | [`dinov3-vitl16`](dinov3.md) or [`dinov3-vith16plus`](dinov3.md) |
 | COCO boxes, or boxes with instance masks | [`yolo26-ultralytics`](yolo.md) or [`yolo26-seg-ultralytics`](yolo.md) |
@@ -61,6 +64,7 @@ These were trained for a wheat or plant task.
 |---|---|---|---|
 | [`gwfss-segformer-b4`](gwfss-segformer-b4.md) | the GWFSS dataset's own SegFormer-B4 baseline — semantic organ segmentation, [CC-BY-4.0 weights](https://huggingface.co/GlobalWheat/GWFSS_Segformer_b4), no parameters | `segmentation` | 512 px square |
 | **SPROUT** — [`sprout-l-gwfss`](sprout.md) · [`sprout2-semantic`](sprout.md) · [`sprout2-instance`](sprout.md) | the laboratory's diffusion family across v1 (`sprout-l-gwfss`, fixed GWFSS organs at 361 M, [Apache-2.0](https://github.com/UTokyo-FieldPhenomics-Lab/SPROUT)) and v2 (`sprout2-semantic` 1–9 open-vocab classes, `sprout2-instance` up to 31 instances at 1.73 B, supporting `gwfss`, `gwhd`, `gwhs` symptoms and other crops) | `segmentation` · `open-vocabulary` | 512 px square (`v2` gray centre-pad) |
+| **GWHS Mask2Former** — [`gwhs-mask2former-structure`](gwhs-mask2former.md) · [`gwhs-mask2former-symptom`](gwhs-mask2former.md) | Mask2Former R50 fine-tuned on GWHS v1.0 — one instance per spikelet: the structure head names its place on the ear (7 classes), the symptom head its colour (5 classes), both in the dataset's own vocabulary | `segmentation` | shortest side 800 px, longest at most 1333 px |
 | [`tasselnetv4`](tasselnetv4.md) | TasselNetV4 — class-agnostic plant counting, [the paper's code and checkpoint](https://arxiv.org/abs/2509.20857); you show exemplar boxes and it answers a number | `counting` | 384 px tall, tiled |
 
 An id names **whose weights these are**, not where they run: a collaborator's fine-tune of the same
