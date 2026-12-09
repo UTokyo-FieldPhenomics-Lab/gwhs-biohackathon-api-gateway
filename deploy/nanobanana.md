@@ -142,13 +142,15 @@ curl -s -X POST -H "X-API-Key: $KEY" \
 
 The playground's two examples on `nano-banana-3` carry `demo: true`, which means the page expects
 each exact call to already be in the gateway's cache: the chip draws the answer after a three-second
-wait instead of spending a credit. The cache key is the query as the page sends it, and the page sends
-every parameter's declared default too — so `aspect_ratio=auto` is part of the key and the warm call
-must name it. Warm both chips once after a deployment whose cache entry is gone:
+wait instead of spending a credit. The key is the query exactly as the page spells it: every
+parameter's declared default is sent, so `aspect_ratio=auto` belongs in it, and the page encodes a
+space as `+` because it builds the query with `URLSearchParams`. The cache normalizes the order of the
+parameters and nothing else, so a warm call written with `%20` files an entry the chips never ask for.
+Warm both chips once after a deployment whose cache entries are gone:
 
 ```sh
-for row in "gwfss 3 generate%20segmentation%20masks%20for%20wheat%20head%20in%20the%20proposed%20image" \
-           "gwhs 4 generate%20instance%20segmentation%20masks%20for%20wheat%20spikelets%20in%20the%20proposed%20image"; do
+for row in "gwfss 3 generate+segmentation+masks+for+wheat+head+in+the+proposed+image" \
+           "gwhs 4 generate+instance+segmentation+masks+for+wheat+spikelets+in+the+proposed+image"; do
   set -- $row
   curl -s -H "X-API-Key: $KEY" -X POST \
     "https://api.global-wheat.com/models/nano-banana-3/predict?prompt=$3&aspect_ratio=auto&image_size=1K" \
