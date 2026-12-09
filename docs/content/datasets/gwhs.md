@@ -79,8 +79,8 @@ fetches it as it came back, so nothing in your code changes.
 
 ## What one image holds
 
-An image's record carries the shared envelope — dataset, `row`, split, `width`, `height`, `image_url` —
-plus `objects` and its tags. One object of `gwhs` image 0 (`row` 0):
+An image's record carries the shared envelope — dataset, `row`, split, `width`, `height`, `image_url`,
+`image_id` — plus `objects` and its tags. One object of `gwhs` image 0 (`row` 0):
 
 ```json
 { "idx": 0, "category": "spikelet _-_underdeveloped_side1", "bbox": [997.0, 1531.0, 52.0, 83.0],
@@ -101,6 +101,9 @@ sizes per spikelet possible.
   the mask's pixel count can be checked against the reported area.
 - **`attributes`** are the upstream's labels for that spikelet; the image's `tags` are separate.
 - **`category`** is the spikelet class, such as `spikelet_-_side1`.
+- **`image_id` is the upstream file name**, such as `004_ear_000.png` on image 0 (`row` 0) of `gwhs`.
+  It is not `row`, and `GET /datasets/gwhs` leaves it out of `filters`; look it up with
+  `?image_id=<name>` on `GET /datasets/gwhs/images`.
 
 ### The container
 

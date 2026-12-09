@@ -84,7 +84,8 @@ A detail response carries both addresses and no objects, because the mask image 
 {
   "dataset": "gwfss", "row": 0, "split": "labelled", "width": 512, "height": 512,
   "image_url": "https://data.global-wheat.com/gwfss/images/00000000.png",
-  "mask_url": "https://data.global-wheat.com/gwfss/masks/00000000.png"
+  "mask_url": "https://data.global-wheat.com/gwfss/masks/00000000.png",
+  "image_id": "Arvalis_ARVALIS_ (1).png"
 }
 ```
 
@@ -105,7 +106,8 @@ else:
 | `leaf` | `#d6ff32` | 113,407 px |
 
 `mask_url` is a public `data.*` object; it needs no key. `width` and `height` are the image's own
-pixels, and the mask has the same size.
+pixels, and the mask has the same size. `image_id` is the upstream file name, verbatim — not `row` —
+and `?image_id=<name>` on `GET /datasets/gwfss/images` looks an image up by it.
 
 ## What you can do with it
 

@@ -82,6 +82,7 @@ A detail response carries the image's provenance and its boxes:
 {
   "dataset": "gwhd", "row": 0, "split": "test", "width": 1024, "height": 1024,
   "image_url": "https://data.global-wheat.com/gwhd/images/00000000.jpg", "mask_url": null,
+  "image_id": "00890d0d95e9c6841d98c4c5846f84e09a6f87e7224f0e05872f35856c803ebf.jpg",
   "domain": "UQ_9", "country": "Australia", "location": "Brookstead",
   "development_stage": "Filling - Ripening",
   "objects": [
@@ -105,6 +106,9 @@ A list page reports the same image as `statistics.objects` and never carries the
   rather than dressed up as a name.
 - **`domain`, `country`, `location` and `development_stage`** are the image's provenance, and they are
   exactly the filter keys `GET /datasets/gwhd` publishes beside `split` and `category`.
+- **`image_id` is the upstream file name, verbatim.** It is not `row` and not a filter: look it up
+  with `?image_id=<name>` on `GET /datasets/gwhd/images`, which answers every image carrying that
+  name. `GET /datasets/gwhd` leaves the key out of `filters` because a name belongs to one image.
 - **`statistics.objects`** in a list response is how many boxes the image holds — 144 on image 0 (`row` 0) — so you
   can choose images without fetching an annotation.
 

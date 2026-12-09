@@ -58,6 +58,11 @@ Filters and a model's parameters are ordinary arguments, by their published name
 a filter narrows the result; an unknown model parameter is a `400`. `GET /models/<id>` is the list,
 and the [model pages](../../models/index.md) explain what each one does.
 
+`describe(id)` publishes the shared filter keys and their values, and `images` / `iter_images` take
+them as keywords. One lookup is not a facet: `images("gwfss", image_id="Arvalis_ARVALIS_ (1).png")`
+matches an image by the upstream's own file name, exactly, and returns every image carrying it —
+usually one. `describe` leaves `image_id` out of `filters` because a name belongs to a single image.
+
 A **geometry parameter is one value**: `boxes=[[480, 290, 110, 360, 1]]` goes out as one JSON array
 in one parameter, not as five `boxes=` names. A repeated name is a dataset filter and means something
 different there. The clients encode it for you; over plain HTTP, [Model

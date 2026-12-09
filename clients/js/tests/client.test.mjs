@@ -327,6 +327,14 @@ test("a dataset filter keeps its repeated names", async () => {
   assert.deepEqual(url.searchParams.getAll("split"), ["train", "val"]);
 });
 
+test("an image_id filter travels as the exact upstream file name", async () => {
+  const {client: api, calls} = client([{status: 200, body: {images: [], next_cursor: null}}]);
+  await api.images("gwfss", {image_id: "Arvalis_ARVALIS_ (1).png"});
+  const url = new URL(calls[0].url);
+  assert.equal(url.searchParams.get("image_id"), "Arvalis_ARVALIS_ (1).png");
+  assert.match(calls[0].url, /image_id=Arvalis_ARVALIS_\+%281%29\.png/);
+});
+
 test("label_masks uses the dataset's palette and refuses an undeclared colour", async () => {
   const classes = [{id: 0, name: "head", color: "#32ff84"}];
   const {client: api, calls} = client([{status: 200, body: {dataset: "gwfss", classes}}]);

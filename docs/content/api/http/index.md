@@ -68,7 +68,9 @@ curl -s -X POST -H "X-API-Key: $KEY" \
 
 A page of images reports `next_cursor`; send it back as `cursor` for the next page, and stop when it is
 `null`. Filters are query parameters, and a key sent twice narrows the result rather than widening it:
-`?split=train&split=val` means both, never either.
+`?split=train&split=val` means both, never either. One key is not a published facet:
+`?image_id=<value>` on `GET /datasets/<id>/images` is an exact lookup by the upstream's own file
+name, and `GET /datasets/<id>` leaves it out of `filters`.
 
 ### Uploads
 

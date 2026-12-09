@@ -42,6 +42,7 @@ summary per image and never the annotation:
   "images": [
     { "row": 0, "split": "test", "width": 1024, "height": 1024,
       "image_url": "https://data.global-wheat.com/gwhd/images/00000000.jpg", "mask_url": null,
+      "image_id": "00890d0d95e9c6841d98c4c5846f84e09a6f87e7224f0e05872f35856c803ebf.jpg",
       "statistics": { "objects": 144 } }
   ] }
 ```
@@ -51,6 +52,7 @@ A **detail** response adds the image's annotation and its provenance:
 ```json
 { "dataset": "gwhd", "row": 0, "split": "test", "width": 1024, "height": 1024,
   "image_url": "https://data.global-wheat.com/gwhd/images/00000000.jpg", "mask_url": null,
+  "image_id": "00890d0d95e9c6841d98c4c5846f84e09a6f87e7224f0e05872f35856c803ebf.jpg",
   "country": "Australia", "development_stage": "Filling - Ripening",
   "objects": [ { "idx": 0, "category": "0", "bbox": [227.0, 3.0, 58.0, 47.0] } ] }
 ```
@@ -65,10 +67,10 @@ A **detail** response adds the image's annotation and its provenance:
 
 ## Filters
 
-`GET /datasets/<id>` publishes a `filters` block: every key its images can be narrowed by, and the
-values that actually occur — no guessing whether `Australia` is spelled `Australia`. Send them as query
-parameters (`?split=train`), repeat a key to narrow further (`?split=train&split=val` means both), and
-walk the pages with the `next_cursor` a list response reports.
+`GET /datasets/<id>` publishes a `filters` block: every shared key its images can be narrowed by,
+and the values that actually occur — no guessing whether `Australia` is spelled `Australia`. Send
+them as query parameters (`?split=train`), repeat a key to narrow further (`?split=train&split=val`
+means both), and walk the pages with the `next_cursor` a list response reports.
 
 Some datasets carry the upstream's own identifier for an image — usually its original file name — as
 `image_id`. It is not `row` and not a second address: `row` stays the API's name for which image, and

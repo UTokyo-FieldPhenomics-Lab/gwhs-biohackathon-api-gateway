@@ -48,6 +48,21 @@ public final class Checks {
             check("iter_images follows the cursor", rows.equals(List.of(1, 2, 3)));
             check("iter_images keeps the filter", seen.get(1).contains("split=train"));
 
+            Map<String, Object> byImageId =
+                    client.images(
+                            "gwfss", 20, null, Map.of("image_id", "Arvalis_ARVALIS_ (1).png"));
+            check(
+                    "images answers the row an image id names",
+                    ((Number) byImageId.get("count")).intValue() == 1);
+            String imageIdCall = seen.get(seen.size() - 1);
+            String imageIdQuery =
+                    java.net.URLDecoder.decode(
+                            imageIdCall.substring(imageIdCall.indexOf('?') + 1),
+                            StandardCharsets.UTF_8);
+            check(
+                    "image_id is an exact upstream file name",
+                    imageIdQuery.contains("image_id=Arvalis_ARVALIS_ (1).png"));
+
             Map<String, Object> detail = client.image("gwhs-temp", 0);
             GlobalWheat.Mask mask = (GlobalWheat.Mask) objects(detail).get(0).get("mask");
             check("image decodes its mask", mask != null && mask.count() == 2);
@@ -438,6 +453,10 @@ public final class Checks {
                             query != null && query.contains("cursor=")
                                     ? "{\"dataset\":\"gwhd\",\"count\":1,\"next_cursor\":null,\"images\":[{\"row\":3}]}"
                                     : "{\"dataset\":\"gwhd\",\"count\":2,\"next_cursor\":\"c1\",\"images\":[{\"row\":1},{\"row\":2}]}";
+            case "/datasets/gwfss/images" ->
+                    answer =
+                            "{\"dataset\":\"gwfss\",\"count\":1,\"next_cursor\":null,"
+                                    + "\"images\":[{\"row\":20,\"image_id\":\"Arvalis_ARVALIS_ (1).png\"}]}";
             case "/datasets/gwhs-temp/images/0" ->
                     answer =
                             "{\"dataset\":\"gwhs-temp\",\"row\":0,\"objects\":[{\"idx\":0,\"category\":\"head\","

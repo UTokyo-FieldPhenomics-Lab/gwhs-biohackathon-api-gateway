@@ -408,6 +408,18 @@ def test_a_boolean_is_true_or_false_and_an_unset_value_is_left_out() -> None:
     assert session.calls[0]["params"] == {"recursive": "true"}
 
 
+def test_an_image_id_filter_is_sent_as_the_exact_upstream_file_name() -> None:
+    """A name with spaces and parentheses reaches the transport unchanged."""
+    client, session = make([Reply(200, {"images": [], "next_cursor": None})])
+
+    client.images("gwfss", image_id="Arvalis_ARVALIS_ (1).png")
+
+    assert session.calls[0]["params"] == {
+        "limit": global_wheat.DEFAULT_PAGE_SIZE,
+        "image_id": "Arvalis_ARVALIS_ (1).png",
+    }
+
+
 def test_the_filter_repetition_stays_on_the_dataset_routes() -> None:
     """`?split=train&split=val` narrows a listing, so that convention must not follow `boxes`."""
     client, session = make([Reply(200, {"images": [], "next_cursor": None})])

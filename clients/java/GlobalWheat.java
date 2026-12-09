@@ -225,11 +225,17 @@ public final class GlobalWheat {
         /**
          * Return one page of rows a filter selects.
          *
+         * <p>The description's {@code filters} block lists the dataset's facet keys, and {@code
+         * image_id} is accepted beside them as an exact match of the upstream's own file name; it
+         * is absent from that block because it takes one value per image rather than a shared
+         * facet.
+         *
          * @param dataset the dataset id
          * @param limit the page's ceiling, at most 1000
          * @param cursor the position a previous page handed on, or {@code null} for the first
-         * @param filters filter pairs such as {@code split=train}; repeating a key narrows the
-         *     result rather than widening it
+         * @param filters filter pairs such as {@code split=train} or
+         *     {@code image_id=Arvalis_ARVALIS_ (1).png}; repeating a key narrows the result rather
+         *     than widening it
          * @return {@code dataset}, {@code count}, {@code next_cursor}, and {@code images}
          */
         public Map<String, Object> images(

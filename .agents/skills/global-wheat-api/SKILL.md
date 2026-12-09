@@ -40,6 +40,10 @@ A row is the absolute row of the pinned upstream revision. `GET /datasets/<id>/i
 pages; `next_cursor` goes back as `cursor`. A row's `image_url` and `mask_url` are public `data.*`
 addresses with no key. Dataset bytes never come from `api.*`; uploads and generated pictures do.
 
+An upstream file name resolves to an address with `GET /datasets/<id>/images?image_id=<name>` —
+exact match, returning every row that carries it (usually one), and not listed in the dataset's
+`filters`. Use it to find the `(dataset, row)` a user names by file.
+
 ## Choose a model
 
 | the user wants | use |

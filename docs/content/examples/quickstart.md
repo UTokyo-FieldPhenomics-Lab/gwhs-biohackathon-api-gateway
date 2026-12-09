@@ -90,8 +90,8 @@ gwhs-temp      10 images  rle
 ```
 <!-- /output -->
 
-`describe` is the dataset's own contract. The filters it publishes are the keys you may narrow by,
-and the values that actually occur — not a guess about how `Australia` is spelled:
+`describe` is the dataset's own contract. The filters it publishes are the shared keys you may narrow
+by, and the values that actually occur — not a guess about how `Australia` is spelled:
 
 ```python
 description = client.describe("gwhd")
@@ -105,6 +105,10 @@ filters: ['category', 'country', 'development_stage', 'domain', 'location', 'spl
 splits: ['test', 'train', 'validation']
 ```
 <!-- /output -->
+
+An image's upstream file name is not one of those keys: the response carries it as `image_id`, and
+`client.images("gwhd", image_id="…")` — or `iter_images` with the same keyword — looks one image up by
+it, exactly.
 
 A list page carries one summary per image and never the annotation. Send a filter as a query
 parameter, and follow `next_cursor` for the next page:

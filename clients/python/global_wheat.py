@@ -231,8 +231,11 @@ class Client:
             The position a previous page handed on. ``None`` starts at the first.
         **filters
             Filter pairs, as ``GET /datasets/{dataset}`` publishes the keys — ``split="train"``,
-            ``country="Germany"``. Repeating a key narrows the result rather than widening it, and a
-            list is sent as repeated pairs. A key the dataset does not offer selects nothing.
+            ``country="Germany"``. ``image_id`` is also accepted on every dataset as an exact match
+            of the upstream's own file name, although the description leaves it out of ``filters``
+            because it takes one value per image rather than a shared facet. Repeating a key
+            narrows the result rather than widening it, and a list is sent as repeated pairs. A key
+            the dataset does not offer selects nothing.
 
         Returns
         -------

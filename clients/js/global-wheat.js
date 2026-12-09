@@ -114,9 +114,14 @@ class Client {
 
   /**
    * Return one page of rows a filter selects.
-   * Repeating a filter key narrows rather than widens, and an array is sent as repeated pairs.
+   *
+   * Any pair the dataset offers is a filter — `split: "train"` — and `image_id` is accepted beside
+   * them as an exact match of the upstream's own file name even though the description omits it
+   * from `filters`, because it takes one value per image rather than a shared facet. Repeating a
+   * filter key narrows rather than widens, and an array is sent as repeated pairs.
    * @param {string} dataset
-   * @param {object} [options] `limit`, `cursor`, and any filter pair such as `split: "train"`.
+   * @param {object} [options] `limit`, `cursor`, and any filter pair such as `split: "train"` or
+   *   `image_id: "Arvalis_ARVALIS_ (1).png"`.
    * @returns {Promise<{dataset: string, count: number, next_cursor: ?string, images: object[]}>}
    */
   async images(dataset, {limit = DEFAULT_PAGE_SIZE, cursor, ...filters} = {}) {
