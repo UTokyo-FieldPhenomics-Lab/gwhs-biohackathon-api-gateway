@@ -9,7 +9,7 @@ makes a new reader a row mapper rather than a fourth copy of the same code.
 from __future__ import annotations
 
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from PIL import Image
@@ -67,6 +67,41 @@ def object_bytes(record: dict[str, Any], column: str, *, where: str) -> bytes:
     if not isinstance(body, bytes) or not body:
         raise AdapterError(f"{where}: no {column} bytes")
     return body
+
+
+def object_name(record: dict[str, Any], column: str) -> str | None:
+    r"""Read one image-shaped column's upstream file name, without its directory.
+
+    The name is provenance, not an address: it keeps its spaces and case exactly as the
+    upstream wrote them, and only a directory prefix is dropped. A Windows separator is
+    treated as a directory separator too, because a schema may carry either.
+
+    Parameters
+    ----------
+    record : dict
+        The decoded row.
+    column : str
+        Column holding a Hugging Face image struct, such as `image` or `mask`.
+
+    Returns
+    -------
+    str or None
+        The file's base name, or `None` when the column is absent, is not a struct, carries
+        no usable path, or names a directory rather than a file.
+
+    Examples
+    --------
+    >>> object_name({"image": {"path": "Arvalis_ARVALIS_ (1).png"}}, "image")
+    'Arvalis_ARVALIS_ (1).png'
+    >>> object_name({"image": {"path": r"nested\dir\a.jpg"}}, "image")
+    'a.jpg'
+    """
+    value = record.get(column)
+    path = value.get("path") if isinstance(value, dict) else None
+    if not isinstance(path, str) or not path.strip():
+        return None
+    name = PurePosixPath(path.replace("\\", "/")).name
+    return None if name in {"", ".", ".."} else name
 
 
 def image_extension(body: bytes, *, where: str, what: str = "image") -> str:

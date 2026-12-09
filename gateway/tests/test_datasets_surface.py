@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import GENERATED_AT, REVISION
+from conftest import GENERATED_AT, REVISION, write_index
 from fastapi.testclient import TestClient
 
 from biohack_gateway.app import create_app
@@ -31,6 +31,28 @@ def client(tmp_path: Path, index_dir: Path) -> Iterator[TestClient]:
     pool = tmp_path / "tokens.json"
     TokenPool({TEAM: TOKEN}).save(pool)
     app = create_app(tokens_path=pool, index_dir=index_dir, data_base_url=BASE)
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def duplicate_client(tmp_path: Path) -> Iterator[TestClient]:
+    """Give a client whose one dataset carries the same id on rows 0 and 2."""
+    index = tmp_path / "duplicate-index"
+    index.mkdir()
+    write_index(
+        index / "gwhs.db",
+        dataset=("gwhs", REVISION, "0.1.0", None, None, GENERATED_AT),
+        rows=(
+            (0, "train", "jpg", None, 32, 32, "shared.JPG", None, None, None, None),
+            (1, "train", "jpg", None, 32, 32, "other.JPG", None, None, None, None),
+            (2, "validation", "jpg", None, 32, 32, "shared.JPG", None, None, None, None),
+            (3, "validation", "jpg", None, 32, 32, None, None, None, None, None),
+        ),
+    )
+    pool = tmp_path / "tokens.json"
+    TokenPool({TEAM: TOKEN}).save(pool)
+    app = create_app(tokens_path=pool, index_dir=index, data_base_url=BASE)
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
 
@@ -225,6 +247,115 @@ def test_two_values_of_one_filter_narrow_rather_than_widen(client: TestClient) -
     assert [image["row"] for image in both["images"]] == [0]
     assert [image["row"] for image in either["images"]] == [0, 1]
     assert impossible == {"dataset": "gwhs-temp", "count": 0, "next_cursor": None, "images": []}
+
+
+def test_an_image_id_selects_the_row_that_carries_it(client: TestClient) -> None:
+    """An exact upstream id is a filter of the list route, answered by lookup."""
+    body = client.get("/datasets/gwhs-temp/images?image_id=149_ear_001.JPG", headers=KEY).json()
+
+    assert body["count"] == 1
+    assert [image["row"] for image in body["images"]] == [0]
+
+
+def test_the_description_does_not_publish_image_ids_as_a_filter(client: TestClient) -> None:
+    """A filename is an exact-match lookup, not a facet: the description must not enumerate it."""
+    for dataset in ("gwfss", "gwhd", "gwhs-temp"):
+        body = client.get(f"/datasets/{dataset}", headers=KEY).json()
+
+        assert "image_id" not in body["filters"]
+
+
+def test_an_image_id_the_dataset_does_not_hold_is_an_empty_page(client: TestClient) -> None:
+    """A miss is an empty page, the same answer as any filter nothing satisfies."""
+    response = client.get("/datasets/gwhs-temp/images?image_id=missing.JPG", headers=KEY)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "dataset": "gwhs-temp",
+        "count": 0,
+        "next_cursor": None,
+        "images": [],
+    }
+
+
+def test_an_image_id_on_a_dataset_without_ids_is_an_empty_page(client: TestClient) -> None:
+    """`gwhd` carries no upstream id, so no value can select a row there."""
+    response = client.get("/datasets/gwhd/images?image_id=149_ear_001.JPG", headers=KEY)
+
+    assert response.status_code == 200
+    assert response.json() == {"dataset": "gwhd", "count": 0, "next_cursor": None, "images": []}
+
+
+def test_a_conflicting_image_id_is_an_empty_page_and_a_repeat_is_not(client: TestClient) -> None:
+    """Two distinct ids cannot both hold on one row; the same id twice still selects it."""
+    conflicting = client.get(
+        "/datasets/gwhs-temp/images?image_id=149_ear_001.JPG&image_id=150_ear_002.png",
+        headers=KEY,
+    ).json()
+    repeated = client.get(
+        "/datasets/gwhs-temp/images?image_id=149_ear_001.JPG&image_id=149_ear_001.JPG",
+        headers=KEY,
+    ).json()
+
+    assert conflicting["images"] == []
+    assert [image["row"] for image in repeated["images"]] == [0]
+
+
+def test_an_image_id_composes_with_another_filter(client: TestClient) -> None:
+    """The id narrows first, then the other pairs are tested against those rows."""
+    match = client.get(
+        "/datasets/gwhs-temp/images?image_id=149_ear_001.JPG&split=train", headers=KEY
+    ).json()
+    miss = client.get(
+        "/datasets/gwhs-temp/images?image_id=149_ear_001.JPG&split=validation", headers=KEY
+    ).json()
+
+    assert [image["row"] for image in match["images"]] == [0]
+    assert miss["images"] == []
+
+
+def test_a_shared_image_id_lists_every_row_and_pages(duplicate_client: TestClient) -> None:
+    """A repeated id is not collapsed: both rows come back in order and the cursor walks them."""
+    first = duplicate_client.get(
+        "/datasets/gwhs/images?image_id=shared.JPG&limit=1", headers=KEY
+    ).json()
+    cursor = first["next_cursor"]
+
+    assert first["count"] == 1
+    assert [image["row"] for image in first["images"]] == [0]
+    assert cursor is not None
+
+    second = duplicate_client.get(
+        f"/datasets/gwhs/images?image_id=shared.JPG&limit=1&cursor={cursor}", headers=KEY
+    ).json()
+
+    assert second["count"] == 1
+    assert [image["row"] for image in second["images"]] == [2]
+    assert second["next_cursor"] is None
+
+
+def test_a_shared_image_id_composes_with_another_filter(duplicate_client: TestClient) -> None:
+    """One id on two rows still answers each other filter separately."""
+    train = duplicate_client.get(
+        "/datasets/gwhs/images?image_id=shared.JPG&split=train", headers=KEY
+    ).json()
+    validation = duplicate_client.get(
+        "/datasets/gwhs/images?image_id=shared.JPG&split=validation", headers=KEY
+    ).json()
+
+    assert [image["row"] for image in train["images"]] == [0]
+    assert [image["row"] for image in validation["images"]] == [2]
+
+
+def test_the_images_route_declares_the_image_id_query(client: TestClient) -> None:
+    """The reference lists the filter, so a participant can discover it without scanning prose."""
+    document = client.get("/openapi.json").json()
+    parameters = document["paths"]["/datasets/{dataset}/images"]["get"]["parameters"]
+
+    declared = {parameter["name"]: parameter for parameter in parameters}
+
+    assert declared["image_id"]["in"] == "query"
+    assert declared["image_id"]["required"] is False
 
 
 def test_more_filters_than_the_surface_answers_are_refused(client: TestClient) -> None:

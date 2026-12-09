@@ -70,8 +70,11 @@ its rows from zero.
 - A position inside a filtered result — what a client gets after applying `?country=` and friends
   — is a **cursor**. It is valid only next to the filter that produced it and is never persisted
   or published.
-- An upstream's own id, where it has one (`gwhs-temp` carries `image_id`), is a field in the index
-  and never a second way to address the same row. It is carried, not claimed to be unique.
+- `image_id` is the upstream's own identifier, carried verbatim: the `image_id` column on `gwhs` and
+  `gwhs-temp`, the basename of `image.path` on `gwhd` and `gwfss`, spaces, case and extension kept.
+  It is a field in the index and never a second address: an address names exactly one row, while a
+  lookup by it can answer several. It is carried, not claimed to be unique — two rows may share one
+  upstream file name — so the lookup returns every row that carries the value.
 
 ## Metadata index
 
@@ -100,7 +103,7 @@ CREATE TABLE rows (
   mask_ext  TEXT,                 -- 'jpg' | 'png'; NULL when the dataset has no mask object
   width     INTEGER NOT NULL,     -- image pixels
   height    INTEGER NOT NULL,
-  image_id  TEXT,                 -- upstream id verbatim; never an address
+  image_id  TEXT,                 -- upstream id or file name verbatim; never an address
   domain TEXT, country TEXT, location TEXT, development_stage TEXT
 );
 CREATE TABLE row_classes (        -- derived at publish time: palette classes this row's mask has
@@ -167,10 +170,17 @@ CREATE TABLE rles (               -- cold: no list query ever touches it
 
 ## Filters
 
-The filterable keys are the index fields, which means they differ per dataset: `gwfss` offers
-`split` and `class`; `gwhs` offers `split`, `tags`, `category`, and `attribute`; `gwhd` offers
-`split`, `domain`, `country`, `location`, and `development_stage`. A query for a key a dataset
-does not have returns an empty result, not an error.
+The keys published as filters are a dataset's low-cardinality index fields, which means they differ
+per dataset: `gwfss` offers `split` and `class`; `gwhs` offers `split`, `tags`, `category`, and
+`attribute`; `gwhd` offers `split`, `domain`, `country`, `location`, and `development_stage`. A query
+for a key a dataset does not have returns an empty result, not an error.
+
+`GET /datasets/{dataset}` publishes those keys as its `filters` block: every value that occurs, with
+the number of rows carrying it. `image_id` is deliberately absent, because it takes the upstream's
+own file names and a facet over it would enumerate one value per image rather than the shared values
+a filter block is for. It is still accepted on `GET /datasets/{dataset}/images` as an exact match: it
+returns every row that carries the value, in row order, and a value no row carries — including every
+value on a dataset whose upstream declares no id — selects nothing.
 
 A **list** response carries identification, addresses, and a `statistics` block — counts for a
 detection or instance dataset, the set of classes present for a semantic one — and never the

@@ -17,7 +17,7 @@ import pytest
 from PIL import Image
 
 from biohack_datasets.adapters import get_adapter
-from biohack_datasets.adapters.common import AdapterError
+from biohack_datasets.adapters.common import AdapterError, object_name
 from biohack_datasets.adapters.gwhd import GwhdAdapter
 from biohack_datasets.formats import UnknownImageFormat
 
@@ -51,10 +51,12 @@ def _schema() -> pa.Schema:
     )
 
 
-def _record(body: bytes, boxes: list[list[int]], categories: list[int]) -> dict[str, object]:
+def _record(
+    body: bytes, boxes: list[list[int]], categories: list[int], *, name: str | None = "a.jpg"
+) -> dict[str, object]:
     """Return one synthetic parquet record."""
     return {
-        "image": {"bytes": body, "path": "a.jpg"},
+        "image": {"bytes": body, "path": name},
         "domain": "Arvalis_11",
         "country": "France",
         "location": "VLB",
@@ -122,6 +124,61 @@ def test_row_numbers_are_cumulative_over_sorted_files(tmp_path: Path) -> None:
     rows = list(GwhdAdapter().iter_rows([first, second]))
 
     assert [(row.row, row.split) for row in rows] == [(0, "train"), (1, "validation")]
+
+
+@pytest.mark.parametrize("name", ["a.JPG", "Arvalis_ARVALIS_ (1).png"])
+def test_image_id_is_the_upstream_file_name_verbatim(tmp_path: Path, name: str) -> None:
+    """The upstream name is provenance: spaces and case are kept, and none is invented."""
+    path = _write(tmp_path / "train-00000-of-00002.parquet", [_record(_image(), [], [], name=name)])
+
+    (row,) = list(GwhdAdapter().iter_rows([path]))
+
+    assert row.image_id == name
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("images/train/a.JPG", "a.JPG"),
+        (r"images\train\a.JPG", "a.JPG"),
+        (r"C:\data\GWHD\a.JPG", "a.JPG"),
+    ],
+)
+def test_image_id_drops_a_directory_prefix(tmp_path: Path, name: str, expected: str) -> None:
+    """The upstream's tree is not part of the image, so only the base name is carried."""
+    path = _write(tmp_path / "train-00000-of-00002.parquet", [_record(_image(), [], [], name=name)])
+
+    (row,) = list(GwhdAdapter().iter_rows([path]))
+
+    assert row.image_id == expected
+
+
+@pytest.mark.parametrize("name", [None, "", "   ", ".", ".."])
+def test_a_row_without_a_usable_path_has_no_image_id(tmp_path: Path, name: str | None) -> None:
+    """A path that names no file is not an id, and it is not a failure either."""
+    path = _write(tmp_path / "train-00000-of-00002.parquet", [_record(_image(), [], [], name=name)])
+
+    (row,) = list(GwhdAdapter().iter_rows([path]))
+
+    assert row.image_id is None
+
+
+def test_an_image_struct_without_a_path_has_no_image_id(tmp_path: Path) -> None:
+    """An upstream may omit the path key entirely; the row is still publishable."""
+    record = _record(_image(), [], [])
+    record["image"] = {"bytes": _image()}
+    path = _write(tmp_path / "train-00000-of-00002.parquet", [record])
+
+    (row,) = list(GwhdAdapter().iter_rows([path]))
+
+    assert row.image_id is None
+
+
+def test_object_name_ignores_a_column_that_is_not_an_image_struct() -> None:
+    """A path is read only out of the struct a Hugging Face image column carries."""
+    assert object_name({}, "image") is None
+    assert object_name({"image": "a.jpg"}, "image") is None
+    assert object_name({"image": {"path": 7}}, "image") is None
 
 
 def test_boxes_without_categories_stop_and_name_the_row(tmp_path: Path) -> None:

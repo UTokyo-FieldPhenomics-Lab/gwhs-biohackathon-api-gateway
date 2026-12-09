@@ -25,6 +25,7 @@ from biohack_datasets.adapters.common import (
     image_dimensions,
     image_extension,
     object_bytes,
+    object_name,
     split_of,
 )
 from biohack_datasets.labels import Palette, UnknownMaskColour
@@ -129,6 +130,7 @@ def _row_from(
         width=width,
         height=height,
         image=body,
+        image_id=object_name(record, "image"),
         mask_ext=mask_extension,
         mask=mask,
         mask_classes=_mask_classes(mask, palette, where),

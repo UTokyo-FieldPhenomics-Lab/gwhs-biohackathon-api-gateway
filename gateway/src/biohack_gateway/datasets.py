@@ -416,6 +416,15 @@ def create_dataset_router(
         request: Request,
         limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
         cursor: str | None = None,
+        image_id: str | None = Query(
+            None,
+            description=(
+                "The upstream's own image id, matched exactly. It is declared here so the"
+                " reference lists it, and read from the raw query so a repeated value narrows"
+                " instead of being collapsed. A dataset with no ids, or a value it does not"
+                " hold, selects nothing."
+            ),
+        ),
     ) -> ImageList:
         """List the rows a filter selects.
 
@@ -424,11 +433,16 @@ def create_dataset_router(
         dataset : str
             The dataset id from the path.
         request : Request
-            The incoming request, where the filter pairs are read from.
+            The incoming request, where the filter pairs are read from. `image_id` is read there
+            rather than from the declared parameter, because FastAPI's typed parsing keeps only
+            one of a repeated key and a repeat must narrow like any other filter.
         limit : int, optional
             The page's ceiling.
         cursor : str or None, optional
             The opaque position a previous page handed on.
+        image_id : str or None, optional
+            The upstream's own id, an exact-match filter. Declared for the reference; the value
+            actually used is the raw query's, extracted with the other filter pairs.
 
         Returns
         -------

@@ -70,5 +70,15 @@ values that actually occur — no guessing whether `Australia` is spelled `Austr
 parameters (`?split=train`), repeat a key to narrow further (`?split=train&split=val` means both), and
 walk the pages with the `next_cursor` a list response reports.
 
+Some datasets carry the upstream's own identifier for an image — usually its original file name — as
+`image_id`. It is not `row` and not a second address: `row` stays the API's name for which image, and
+`image_id` is the upstream's name, shown on a response only when that image carries one. Look an image
+up by it with `?image_id=<value>` on `GET /datasets/<id>/images`, or
+`client.images("<id>", image_id="...")`. The match is exact and the answer includes every image
+carrying that value — usually one — in row order; a dataset that carries no such names answers with
+no images rather than an error. `GET /datasets/<id>` leaves the key out of its `filters` block: a name
+belongs to a single image, so the block would list one value per image instead of the shared values it
+publishes.
+
 Each dataset page below shows one real response and the fields that are easy to misread:
 [`gwhd`](gwhd.md), [`gwfss`](gwfss.md), [`gwhs`](gwhs.md).

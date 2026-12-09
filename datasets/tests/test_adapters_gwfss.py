@@ -61,11 +61,17 @@ def _schema() -> pa.Schema:
     )
 
 
-def _record(body: bytes, mask: bytes) -> dict[str, object]:
+def _record(
+    body: bytes,
+    mask: bytes,
+    *,
+    image_name: str | None = "a.png",
+    mask_name: str | None = "a_mask.png",
+) -> dict[str, object]:
     """Return one synthetic parquet record."""
     return {
-        "image": {"bytes": body, "path": "a.png"},
-        "mask": {"bytes": mask, "path": "a_mask.png"},
+        "image": {"bytes": body, "path": image_name},
+        "mask": {"bytes": mask, "path": mask_name},
     }
 
 
@@ -128,6 +134,65 @@ def test_a_row_without_a_mask_stops_and_names_the_row(tmp_path: Path) -> None:
 
     with pytest.raises(AdapterError, match="no mask bytes"):
         list(GwfssAdapter(PALETTE).iter_rows([path]))
+
+
+@pytest.mark.parametrize("name", ["a.png", "Arvalis_ARVALIS_ (1).png"])
+def test_image_id_is_the_upstream_file_name_verbatim(tmp_path: Path, name: str) -> None:
+    """The upstream name is provenance: spaces and case are kept, and none is invented."""
+    path = _write(
+        tmp_path / "labelled-00000-of-00002.parquet",
+        [_record(_image(), _mask(()), image_name=name)],
+    )
+
+    (row,) = list(GwfssAdapter(PALETTE).iter_rows([path]))
+
+    assert row.image_id == name
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("images/labelled/a.png", "a.png"),
+        (r"images\labelled\a.png", "a.png"),
+        (r"C:\data\GWFSS\a.png", "a.png"),
+    ],
+)
+def test_image_id_drops_a_directory_prefix(tmp_path: Path, name: str, expected: str) -> None:
+    """The upstream's tree is not part of the image, so only the base name is carried."""
+    path = _write(
+        tmp_path / "labelled-00000-of-00002.parquet",
+        [_record(_image(), _mask(()), image_name=name)],
+    )
+
+    (row,) = list(GwfssAdapter(PALETTE).iter_rows([path]))
+
+    assert row.image_id == expected
+
+
+@pytest.mark.parametrize("name", [None, "", "   ", ".", ".."])
+def test_a_row_without_a_usable_image_path_has_no_image_id(
+    tmp_path: Path, name: str | None
+) -> None:
+    """A path that names no file is not an id, and it is not a failure either."""
+    path = _write(
+        tmp_path / "labelled-00000-of-00002.parquet",
+        [_record(_image(), _mask(()), image_name=name)],
+    )
+
+    (row,) = list(GwfssAdapter(PALETTE).iter_rows([path]))
+
+    assert row.image_id is None
+
+
+def test_an_image_struct_without_a_path_has_no_image_id(tmp_path: Path) -> None:
+    """An upstream may omit the path key entirely; the row is still publishable."""
+    record = _record(_image(), _mask(()))
+    record["image"] = {"bytes": _image()}
+    path = _write(tmp_path / "labelled-00000-of-00002.parquet", [record])
+
+    (row,) = list(GwfssAdapter(PALETTE).iter_rows([path]))
+
+    assert row.image_id is None
 
 
 def test_unknown_magic_stops_and_names_the_row(tmp_path: Path) -> None:

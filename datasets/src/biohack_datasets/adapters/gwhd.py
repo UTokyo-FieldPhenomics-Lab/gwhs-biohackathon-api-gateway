@@ -23,6 +23,7 @@ from biohack_datasets.adapters.common import (
     image_dimensions,
     image_extension,
     object_bytes,
+    object_name,
     split_of,
 )
 from biohack_datasets.model import Annotation, Row
@@ -103,6 +104,7 @@ def _row_from(record: dict[str, Any], row_number: int, split: str, path: Path) -
         width=width,
         height=height,
         image=body,
+        image_id=object_name(record, "image"),
         domain=record.get("domain"),
         country=record.get("country"),
         location=record.get("location"),

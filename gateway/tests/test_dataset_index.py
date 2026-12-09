@@ -68,6 +68,20 @@ def test_a_facet_counts_what_a_filter_may_name(index_dir: Path) -> None:
         "location": {"Einbeck": 1},
         "development_stage": {"stem_elongation": 1, "tillering": 1},
     }
+    # An id is an exact-match lookup, not a facet: publishing it would enumerate every filename.
+    assert "image_id" not in datasets["gwhs-temp"].filters
+
+
+def test_the_image_id_index_holds_every_row_that_carries_one(index_dir: Path) -> None:
+    """Each upstream id maps to its rows in row order, and a dataset without one maps to nothing."""
+    datasets = load_datasets(index_dir)
+
+    assert datasets["gwhd"].rows_by_image_id == {}
+    assert datasets["gwhd"].image_id_present is False
+    assert {
+        key: tuple(row.row for row in value)
+        for key, value in datasets["gwhs-temp"].rows_by_image_id.items()
+    } == {"149_ear_001.JPG": (0,), "150_ear_002.png": (1,)}
 
 
 def test_select_matches_every_key_a_filter_may_name(index_dir: Path) -> None:
@@ -100,6 +114,97 @@ def test_a_key_the_dataset_does_not_have_selects_nothing(index_dir: Path) -> Non
 
     assert page.rows == ()
     assert page.next_offset is None
+
+
+def test_an_image_id_selects_the_row_that_carries_it(index_dir: Path) -> None:
+    """An exact id is answered from the lookup, with the same page shape as any filter."""
+    gwhs = load_datasets(index_dir)["gwhs-temp"]
+
+    page = gwhs.select([("image_id", "149_ear_001.JPG")], offset=0, limit=10)
+
+    assert [row.row for row in page.rows] == [0]
+    assert page.next_offset is None
+
+
+def test_an_image_id_the_dataset_does_not_hold_selects_nothing(index_dir: Path) -> None:
+    """A miss is an empty page, not an error and not every row."""
+    page = load_datasets(index_dir)["gwhs-temp"].select(
+        [("image_id", "missing.JPG")], offset=0, limit=10
+    )
+
+    assert page.rows == ()
+    assert page.next_offset is None
+
+
+def test_an_image_id_on_a_dataset_without_ids_selects_nothing(index_dir: Path) -> None:
+    """`gwhd` carries no upstream id, so no value can match it."""
+    page = load_datasets(index_dir)["gwhd"].select(
+        [("image_id", "149_ear_001.JPG")], offset=0, limit=10
+    )
+
+    assert page.rows == ()
+    assert page.next_offset is None
+
+
+def test_a_conflicting_image_id_selects_nothing_and_a_repeat_does_not(index_dir: Path) -> None:
+    """A row carries one id, so two distinct values cannot both hold; one value twice still does."""
+    gwhs = load_datasets(index_dir)["gwhs-temp"]
+
+    conflicting = gwhs.select(
+        [("image_id", "149_ear_001.JPG"), ("image_id", "150_ear_002.png")], offset=0, limit=10
+    )
+    repeated = gwhs.select(
+        [("image_id", "149_ear_001.JPG"), ("image_id", "149_ear_001.JPG")], offset=0, limit=10
+    )
+
+    assert conflicting.rows == ()
+    assert [row.row for row in repeated.rows] == [0]
+
+
+def _write_index_with_a_shared_id(directory: Path) -> None:
+    """Write one dataset whose id sits on rows 0 and 2, with a different id and no id beside it."""
+    write_index(
+        directory / "gwhs.db",
+        dataset=("gwhs", REVISION, "0.1.0", None, None, GENERATED_AT),
+        rows=(
+            (0, "train", "jpg", None, 32, 32, "shared.JPG", None, None, None, None),
+            (1, "train", "jpg", None, 32, 32, "other.JPG", None, None, None, None),
+            (2, "validation", "jpg", None, 32, 32, "shared.JPG", None, None, None, None),
+            (3, "validation", "jpg", None, 32, 32, None, None, None, None, None),
+        ),
+    )
+
+
+def test_a_shared_image_id_returns_every_row_in_order_and_pages(tmp_path: Path) -> None:
+    """Duplicates are not collapsed: the page is the rows, walked by the same offset."""
+    directory = tmp_path / "index"
+    directory.mkdir()
+    _write_index_with_a_shared_id(directory)
+    gwhs = load_datasets(directory)["gwhs"]
+
+    first = gwhs.select([("image_id", "shared.JPG")], offset=0, limit=1)
+    second = gwhs.select([("image_id", "shared.JPG")], offset=1, limit=1)
+
+    assert [row.row for row in first.rows] == [0]
+    assert first.next_offset == 1
+    assert [row.row for row in second.rows] == [2]
+    assert second.next_offset is None
+
+
+def test_an_image_id_composes_with_another_filter(tmp_path: Path) -> None:
+    """The id narrows the candidates, then every other pair is tested against them."""
+    directory = tmp_path / "index"
+    directory.mkdir()
+    _write_index_with_a_shared_id(directory)
+    gwhs = load_datasets(directory)["gwhs"]
+
+    train = gwhs.select([("image_id", "shared.JPG"), ("split", "train")], offset=0, limit=10)
+    validation = gwhs.select(
+        [("image_id", "shared.JPG"), ("split", "validation")], offset=0, limit=10
+    )
+
+    assert [row.row for row in train.rows] == [0]
+    assert [row.row for row in validation.rows] == [2]
 
 
 def test_select_pages_with_an_offset(index_dir: Path) -> None:

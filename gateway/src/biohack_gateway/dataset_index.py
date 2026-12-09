@@ -188,6 +188,9 @@ class Dataset:
         The row metadata fields at least one row fills, which are the ones a response carries.
     row_index : mapping of int to ImageRow
         The same rows, keyed by row number, so an address is a lookup.
+    rows_by_image_id : mapping of str to tuple of ImageRow
+        The rows that carry the upstream's own id, keyed by it, in row order, so an exact
+        `image_id` filter is one dictionary hit rather than a scan. Empty when no row carries one.
     """
 
     id: str
@@ -206,6 +209,7 @@ class Dataset:
     image_id_present: bool
     metadata_keys: tuple[str, ...]
     row_index: Mapping[int, ImageRow]
+    rows_by_image_id: Mapping[str, tuple[ImageRow, ...]]
 
     def select(self, filters: Sequence[tuple[str, str]], *, offset: int, limit: int) -> Page:
         """Slice the rows a filter selects.
@@ -215,7 +219,10 @@ class Dataset:
         filters : sequence of tuple
             `(key, value)` pairs from the query string. Every pair must hold, so repeating a key
             narrows rather than widens. A key this dataset does not offer selects nothing, which is
-            the contract's answer and not an error.
+            the contract's answer and not an error. `image_id` is accepted on every dataset and
+            answered from :attr:`rows_by_image_id`, so an exact id costs one dictionary lookup
+            rather than a scan. A row carries at most one id, so two distinct values select
+            nothing, and a dataset with no id selects nothing for any value.
         offset : int
             How many matches to skip, which is what a cursor carries.
         limit : int
@@ -226,12 +233,24 @@ class Dataset:
         Page
             The rows in index order, and the offset a following page starts at.
         """
-        if any(key not in self.filters for key, _ in filters):
+        image_ids = tuple(value for key, value in filters if key == "image_id")
+        other = tuple((key, value) for key, value in filters if key != "image_id")
+        if any(key not in self.filters for key, _ in other):
             return Page(rows=(), next_offset=None)
-        matched = tuple(
-            row
-            for row in self.rows
-            if all(self._matches(row, key, value) for key, value in filters)
+        if image_ids:
+            if not self.image_id_present or len(set(image_ids)) > 1:
+                return Page(rows=(), next_offset=None)
+            candidates = self.rows_by_image_id.get(image_ids[0], ())
+        else:
+            candidates = self.rows
+        matched = (
+            tuple(
+                row
+                for row in candidates
+                if all(self._matches(row, key, value) for key, value in other)
+            )
+            if other
+            else candidates
         )
         page = matched[offset : offset + limit]
         following = offset + limit
@@ -383,6 +402,14 @@ def _read(connection: sqlite3.Connection, path: Path) -> Dataset:
         )
     frozen_objects = {key: tuple(value) for key, value in objects.items()}
 
+    # `image_id` is an exact-match lookup, not a facet: publishing it in `filters` would enumerate
+    # every filename a dataset holds. `rows` is in row order, so each tuple is too.
+    by_image_id: dict[str, list[ImageRow]] = defaultdict(list)
+    for row in rows:
+        if row.image_id is not None:
+            by_image_id[row.image_id].append(row)
+    rows_by_image_id = {key: tuple(value) for key, value in by_image_id.items()}
+
     return Dataset(
         id=dataset["id"],
         revision=dataset["revision"],
@@ -397,11 +424,12 @@ def _read(connection: sqlite3.Connection, path: Path) -> Dataset:
         row_classes=row_classes,
         filters=_facets(rows, classes, row_classes, tags, frozen_objects),
         geometry="rle" if rles else ("boxes" if frozen_objects else None),
-        image_id_present=any(row.image_id is not None for row in rows),
+        image_id_present=bool(rows_by_image_id),
         metadata_keys=tuple(
             key for key in _ROW_METADATA if any(getattr(row, key) is not None for row in rows)
         ),
         row_index={row.row: row for row in rows},
+        rows_by_image_id=rows_by_image_id,
     )
 
 
