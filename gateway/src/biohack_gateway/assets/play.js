@@ -203,11 +203,11 @@
         {label: "one ear, 7 classes", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.35, imgsz: 1024}},
       ],
     },
-    // The two GWHD head detectors: one class, `wheat_head`, and a box per head, so the masks layer
+    // The three GWHD head detectors: one class, `wheat_head`, and a box per head, so the masks layer
     // starts off — an answer with no `rle` would paint nothing under the toggle and read as a miss.
     // Geometry stays on, because the boxes are the answer. The chips name published `gwhd` rows at
     // the declared default, which is also a cached call, so the count in the label is what the
-    // answer holds: 43 heads on this row from 11x and 49 from 26m at `imgsz=1024`.
+    // answer holds: 43 heads on this row from 11x, 49 from 26m and 51 from 11l at `imgsz=1024`.
     "yolo11x-head-detect": {
       masks: false,
       examples: [
@@ -218,6 +218,12 @@
       masks: false,
       examples: [
         {label: "49 heads", dataset: "gwhd", row: 4, params: {confidence_threshold: 0.25, imgsz: 1024}},
+      ],
+    },
+    "yolo11l-head-detect": {
+      masks: false,
+      examples: [
+        {label: "51 heads", dataset: "gwhd", row: 4, params: {confidence_threshold: 0.25, imgsz: 1024}},
       ],
     },
     // A backbone has no objects and no mask; what it publishes is the grid its `results` eye draws.

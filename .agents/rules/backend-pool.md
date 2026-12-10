@@ -37,10 +37,12 @@ repo-wide invariants are in [`project.md`](project.md) and are not repeated here
   may serve; the gateway scores those URLs by expected wait.
 - **Assign one host port per model consistently across machines.** `12711` is `sam3.1-meta`,
   `12712` is `gwfss-segformer-b4`, `12713` is `tasselnetv4`, `12714` is `dinov3-vitl16`, `12715` is
-  `dinov3-vith16plus`, `12716` is `internvl-u`, `12717` is `yolo26-ultralytics`, `12718` is
-  `yolo26-seg-ultralytics`, `12719` is `sprout-l-gwfss`, `12720` is `wevisone-vl-4b`, `12721` is
-  `sprout2-semantic`, `12722` is `sprout2-instance`, `12723` is `gwhs-mask2former-structure`, `12724`
-  is `gwhs-mask2former-symptom`; internal container ports remain `12711` in separate namespaces.
+  `dinov3-vith16plus`, `12716` is `internvl-u`, `12717` is
+  `yolo11x-head-structure-seg-allviews`, `12718` is `yolo11x-head-structure-seg-sideviews`, `12719`
+  is `sprout-l-gwfss`, `12720` is `wevisone-vl-4b`, `12721` is `sprout2-semantic`, `12722` is
+  `sprout2-instance`, `12723` is `gwhs-mask2former-structure`, `12724` is `gwhs-mask2former-symptom`,
+  `12725` is `yolo11x-head-detect`, `12726` is `yolo26m-head-detect`, `12727` is
+  `yolo11l-head-detect`; internal container ports remain `12711` in separate namespaces.
 - **On a multi-card host the port is `12700 + 10 × card + model slot`, and each card is its own
   machine.** One address cannot tell two cards apart, and a name shared by four containers makes the
   gateway count four queues as one. Card 1 lands on `12711`–`12720`; card 0 on `12701`–`12710` and

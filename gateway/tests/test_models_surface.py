@@ -3016,16 +3016,16 @@ def test_a_family_is_published_from_the_hosts_model_list(tmp_path: Path) -> None
     path.write_text(
         json.dumps(
             {
-                "yolo26-ultralytics": {
+                "yolo11x-head-structure-seg-allviews": {
                     "urls": [FIRST],
                     "family": "YOLO",
-                    "label": "v26-ultralytics",
+                    "label": "yolo11x-head-structure-seg-allviews",
                     "order": 1,
                 },
-                "yolo26-seg-ultralytics": {
+                "yolo11x-head-structure-seg-sideviews": {
                     "urls": [SECOND],
                     "family": "YOLO",
-                    "label": "v26-seg-ultralytics",
+                    "label": "yolo11x-head-structure-seg-sideviews",
                     "order": 2,
                 },
                 # A bare URL list is routing only, and stays a plain id in the picker.
@@ -3037,16 +3037,21 @@ def test_a_family_is_published_from_the_hosts_model_list(tmp_path: Path) -> None
 
     models = load_models(path)
 
-    assert models["yolo26-ultralytics"].family == "YOLO"
-    assert models["yolo26-ultralytics"].label == "v26-ultralytics"
-    assert models["yolo26-ultralytics"].order == 1
-    assert models["yolo26-ultralytics"].urls == (FIRST,)
+    allviews = models["yolo11x-head-structure-seg-allviews"]
+    assert allviews.family == "YOLO"
+    assert allviews.label == "yolo11x-head-structure-seg-allviews"
+    assert allviews.order == 1
+    assert allviews.urls == (FIRST,)
     assert models["sam3.1-meta"].family is None
     assert models["sam3.1-meta"].urls == (THIRD,)
 
     registry = ModelRegistry(models, BACKEND_TOKEN, FakeBackends())
-    grouped = registry.describe("yolo26-seg-ultralytics")
-    assert (grouped.family, grouped.label, grouped.order) == ("YOLO", "v26-seg-ultralytics", 2)
+    grouped = registry.describe("yolo11x-head-structure-seg-sideviews")
+    assert (grouped.family, grouped.label, grouped.order) == (
+        "YOLO",
+        "yolo11x-head-structure-seg-sideviews",
+        2,
+    )
     alone = registry.describe("sam3.1-meta")
     assert (alone.family, alone.label, alone.order) == (None, None, None)
     # Unset, not published as null: a host that declared no family answers the body it always did.

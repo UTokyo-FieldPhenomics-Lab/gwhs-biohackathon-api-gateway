@@ -203,20 +203,14 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
   on the last one, so a chip that fills the parameters first loses its own; a list is written as JSON
   rather than `String(...)`, which flattens it to `1,2,3,4,1`.
   [The bug it found](../references/2026110312_play-boxes-row-and-counting-example.md#the-bug-the-example-found).
-- **An example may name a photograph instead of a row, and it goes through the file control.** A
-  model whose classes are not in a dataset (`yolo26-ultralytics` on COCO) can only show what it can
-  find, so its examples read a picture from this host — three literal paths it serves by reading the
-  objects under the data distribution's `dev/` prefix — and write it into `#file`, where the
-  preview, the request, the command line and Run already read it. Same-origin bytes, because a
-  browser cannot read another origin's for an upload; no second input path, and the picture on
-  screen is the picture uploaded.
 - **A chip also sets the layers its answer needs.** A mask model's chip opens masks and geometry; a
-  detector's leaves the masks layer off, because an answer with no mask draws nothing under it. The
-  reader's own toggle still wins the moment they press one — the chip only decides where it starts.
+  model that answers a picture, prose or a feature grid opens the `results` layer and closes the two
+  geometry layers, which would draw nothing. The reader's own toggle still wins the moment they press
+  one — the chip only decides where it starts.
 - **A stopped backend leaves the published-row chip answering.** Every model carries at least one
   example that names a row, because the cache answers it before a backend is consulted; the page says
-  at the top and on the model row that the GPU is stopped, and marks an upload chip as needing it,
-  since an upload is not cached. "The GPU" is the models whose config does not say `local: true` — a
+  at the top and on the model row that the GPU is stopped, and a reader's own upload — never cached —
+  waits for a backend. "The GPU" is the models whose config does not say `local: true` — a
   stopped backend contributes no declaration, so the flag is the only fact that survives a restart.
   Warm each chip's key before stopping a backend, and require `cached: true` on the second call
   rather than assuming the first was stored.

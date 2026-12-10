@@ -41,9 +41,9 @@ The same call from a client is `client.datasets()`.
 
 - **Datasets** — `gwhd` (head boxes), `gwfss` (organ masks) and `gwhs` (one mask per spikelet) are
   published in full; each image is addressed as `(dataset, row)`. → [Datasets](datasets/index.md)
-- **Ten models, eighteen ids** — segmentation from text, boxes or points; semantic organ masks;
-  spikelet instances by position or symptom; counting; feature backbones; prose and picture answers;
-  hosted image generation. → [Models](models/index.md)
+- **Ten models, twenty-one ids** — segmentation from text, boxes or points; semantic organ masks;
+  spikelet instances by position or symptom; wheat-head boxes in a canopy; counting; feature
+  backbones; prose and picture answers; hosted image generation. → [Models](models/index.md)
 - **A client per language** — downloaded rather than installed, which resolves an address, fetches the
   object, walks pages, and decodes masks. → [Clients](api/clients/index.md)
 - **The contract** — every route on one page, and every answer field in the live reference. →

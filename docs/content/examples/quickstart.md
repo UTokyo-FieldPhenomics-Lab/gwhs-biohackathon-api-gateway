@@ -495,14 +495,20 @@ answer.
 | [`sprout-l-gwfss`](../models/sprout.md) | `client.predict("sprout-l-gwfss", "gwfss", 4)` | one mask per organ |
 | [GWHS Mask2Former](../models/gwhs-mask2former.md) — `gwhs-mask2former-structure` · `gwhs-mask2former-symptom` | `client.predict("gwhs-mask2former-structure", "gwhs", 3440)` | one mask per spikelet by position (or symptom with the second id) |
 | [`dinov3-vith16plus`](../models/dinov3.md) | `client.predict("dinov3-vith16plus", "gwfss", 0, side=384)` | `embedding` and `features` |
-| [`yolo26-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-ultralytics", "photo.jpg")` | COCO boxes; empty on a wheat image |
-| [`yolo26-seg-ultralytics`](../models/yolo.md) | `client.predict_file("yolo26-seg-ultralytics", "photo.jpg")` | COCO boxes and masks; empty on a wheat image |
+| [`yolo11l-head-detect`](../models/yolo.md) | `client.predict("yolo11l-head-detect", "gwhd", 4)` | the highest-recall detector, trained natively at 1024 px |
+| [`yolo11x-head-detect`](../models/yolo.md) | `client.predict("yolo11x-head-detect", "gwhd", 4)` | one box per wheat head in a canopy; the strict GWHD baseline |
+| [`yolo26m-head-detect`](../models/yolo.md) | `client.predict("yolo26m-head-detect", "gwhd", 4)` | the same boxes from the smaller, faster checkpoint |
+| [`yolo11x-head-structure-seg-allviews`](../models/yolo.md) | `client.predict("yolo11x-head-structure-seg-allviews", "gwhs", 3440)` | one mask per spikelet; the default for a mixed set of views |
+| [`yolo11x-head-structure-seg-sideviews`](../models/yolo.md) | `client.predict("yolo11x-head-structure-seg-sideviews", "gwhs", 3440)` | the same instances from the profile-only fine-tune, for left/right symmetry |
 | [Nano Banana](../models/nano-banana.md) — `nano-banana-3` · `nano-banana-2.1` · `nano-banana-2` · `nano-banana-pro` | `client.generate("nano-banana-3", prompt="a wheat field at golden hour", aspect_ratio="16:9", image_size="1K")` | a picture in `image`; the same call with either other id |
 
 `gwhs-temp` remains the ten-image development sample; the calls above use the released `gwhs`
-image 133, which is the same photograph. The two
-YOLO ids were trained on COCO, so a `gwhd` image answers `[]` and your own photograph is the input
-they want. The Nano Banana call spends image credits, which is why this table is not run here.
+images 133 and 3440, the sample's images 0 and 9. The two YOLO segmenter ids answer one ear in the
+structure vocabulary, so a `gwhd` plot frame is outside what they learned; the three YOLO detector
+ids are the opposite, trained on `gwhd` with one class, `wheat_head`. `yolo11l-head-detect` has the
+highest recall of the three but learned from an unpublished GWHD split, so `yolo11x-head-detect` is
+the one to quote against published results. The Nano Banana call spends image credits, which is why
+this table is not run here.
 `client.model(id)["parameters"]` lists every parameter with its bounds; the same method names reach
 the JavaScript and Java clients, with their own parameter syntax in [Clients](../api/clients/index.md).
 

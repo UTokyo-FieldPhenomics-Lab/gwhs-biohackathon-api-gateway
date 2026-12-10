@@ -1270,16 +1270,16 @@ class ModelConfig:
         the one place a family is declared: the directory publishes it, and the playground groups
         by what it reads rather than by a table of its own, so a new member needs no page change.
     label : str or None
-        What this member is called inside its family — ``v26-seg-ultralytics`` beside
-        ``v26-ultralytics``. Without one the id is the label.
+        What this member is called inside its family — ``yolo11x-head-structure-seg-sideviews``
+        beside ``yolo11x-head-structure-seg-allviews``. Without one the id is the label.
     order : int or None
         Where it sits in its family's second dropdown, ascending, so the cheaper or older member is
         offered first.
     local : bool
-        Where the backend runs. ``False`` — the default, and what every entry meant before this field
-        existed — is a machine reached over the network, a GPU backend behind the tunnel. ``True``
-        says a process on the gateway host answers, which is the one thing that survives the GPU side
-        being stopped, so the page can tell the two apart.
+        Where the backend runs. ``False`` — the default, and what every entry meant before this
+        field existed — is a machine reached over the network, a GPU backend behind the tunnel.
+        ``True`` says a process on the gateway host answers, which is the one thing that survives
+        the GPU side being stopped, so the page can tell the two apart.
     """
 
     urls: tuple[str, ...]
@@ -1308,9 +1308,9 @@ def load_models(path: Path) -> dict[str, ModelConfig]:
 
         {"sam3.1-meta": ["http://<address>:12711"]}
 
-        {"yolo26-ultralytics": {
+        {"yolo11x-head-structure-seg-allviews": {
             "urls": ["http://<address>:12717"],
-            "family": "YOLO", "label": "v26-ultralytics", "order": 1}}
+            "family": "YOLO", "label": "yolo11x-head-structure-seg-allviews", "order": 1}}
 
         {"nano-banana-2": {"urls": ["http://127.0.0.1:8010/nano-banana-2"], "local": true}}
 

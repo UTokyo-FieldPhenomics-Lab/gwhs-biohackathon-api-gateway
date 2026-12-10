@@ -17,7 +17,6 @@ honest: change a fixture, a row or a model, and re-run.
 
 from __future__ import annotations
 
-import io
 import json
 import sys
 import tempfile
@@ -156,7 +155,12 @@ def figure(
     draw = ImageDraw.Draw(canvas)
     for index, (image, title, role) in enumerate(items):
         row, column = divmod(index, columns)
-        x = pad + column * (cell_width + gap) + (cell_width - image.width) // 2
+        # A last row with fewer cells than the grid is centred: a five-panel card would otherwise
+        # hang three cells off the left edge and read as a figure that lost its right half.
+        in_row = min(columns, len(items) - row * columns)
+        row_width = in_row * cell_width + (in_row - 1) * gap
+        left = (width - row_width) // 2
+        x = left + column * (cell_width + gap) + (cell_width - image.width) // 2
         y = pad + row * (header + cell_height + gap)
         if role:
             label(draw, (x + image.width // 2, y + 2), role, 15, ROLE_GREY, bold=True, anchor="ma")
@@ -409,7 +413,6 @@ def download(work: Path) -> dict[str, Image.Image]:
         "gwfss4_mask": f"{DATA}/gwfss/masks/00000004.png",
         "instance": f"{DATA}/gwhs-temp/images/00000000.jpg",
         "gwhs9": f"{DATA}/gwhs-temp/images/00000009.jpg",
-        "potted": f"{DATA}/dev/potted-plant.jpg",
     }
     images = {}
     for name, url in sources.items():
@@ -441,7 +444,7 @@ def main() -> None:
         draw_sam31(images["gwhd4"], client)
         draw_tasselnet(images["gwhd4"], client)
         draw_wevisone(images["gwhd4"], client)
-        draw_yolo(images["potted"], client)
+        draw_yolo(images["gwhd4"], images["gwhs9"], client)
         draw_internvl(images["gwfss4"], client)
         draw_nano_banana(images["gwfss4"], images["gwfss3"])
         draw_instance(images["instance"], objects, rles)
@@ -811,63 +814,129 @@ def draw_wevisone(image: Image.Image, client: global_wheat.Client) -> None:
     )
 
 
-def draw_answer_boxes(
-    cell: Image.Image, source: tuple[int, int], objects: Sequence[Mapping[str, object]]
-) -> None:
-    """Draw decoded boxes and their labels at the panel's scale, after the panel resize."""
-    scale = min(cell.width / source[0], cell.height / source[1])
-    drawn_w, drawn_h = round(source[0] * scale), round(source[1] * scale)
-    offset_x, offset_y = (cell.width - drawn_w) // 2, (cell.height - drawn_h) // 2
+def draw_yolo(plot: Image.Image, ear: Image.Image, client: global_wheat.Client) -> None:
+    """The YOLO family's two tasks, one row each: heads in a canopy, then structure on one ear.
+
+    The same folder serves five ids over two kinds of object, and the page has to show both or a
+    reader comparing the table with the picture cannot tell which task is which. The first row is
+    the GWHD detectors on a published plot frame: one class, `wheat_head`, and a box per head. The
+    second is the GWHS segmenter pair on one ear: seven classes, and a mask per spikelet or
+    peduncle.
+
+    A canopy's answer carries forty-odd boxes, so they are drawn without a text tag each — forty
+    overlapping labels are not readable, and the panel title counts what is there. The ear's masks
+    are coloured by the structure vocabulary and outlined per object, so neighbouring spikelets of
+    one class stay tellable apart.
+    """
+    detectors = {
+        model: client.predict(
+            model, "gwhd", 4, imgsz=1024, confidence_threshold=0.25
+        )
+        for model in (
+            "yolo11l-head-detect",
+            "yolo11x-head-detect",
+            "yolo26m-head-detect",
+        )
+    }
+    segmenters = {
+        model: client.predict(
+            model, "gwhs-temp", 9, imgsz=1024, confidence_threshold=0.35
+        )
+        for model in (
+            "yolo11x-head-structure-seg-allviews",
+            "yolo11x-head-structure-seg-sideviews",
+        )
+    }
+    side = 400
+    detector_panels = [
+        (
+            box_panel(plot, answer["objects"], side),
+            f"{model.split('-')[0]} detect — {len(answer['objects'])} heads",
+            "MODEL",
+        )
+        for model, answer in detectors.items()
+    ]
+    segmenter_panels = [
+        (
+            panel(
+                instance_overlay(
+                    ear,
+                    answer["objects"],
+                    (50, 255, 132),
+                    CATEGORY_COLOURS,
+                ),
+                side,
+                side,
+            ),
+            f"{model.removeprefix('yolo11x-head-structure-seg-')} — "
+            f"{len(answer['objects'])} instances",
+            "MODEL",
+        )
+        for model, answer in segmenters.items()
+    ]
+    save(
+        figure(
+            (panel(plot, side, side), "gwhd plot frame", "INPUT"),
+            *detector_panels,
+            (panel(ear, side, side), "gwhs-temp ear", "INPUT"),
+            *segmenter_panels,
+            columns=4,
+        ),
+        MODELS / "yolo-family.jpg",
+    )
+
+
+def box_panel(
+    image: Image.Image,
+    objects: Sequence[Mapping[str, object]],
+    side: int,
+    colour: tuple[int, int, int] = BOX,
+) -> Image.Image:
+    """Draw a detection answer's boxes on a panel of a picture, with no text tag per object.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        The photograph the answer was computed on.
+    objects : sequence of mapping
+        The answer's objects, each carrying a COCO ``bbox``.
+    side : int
+        The panel's width and height in pixels.
+    colour : tuple of int, optional
+        The one colour every box is drawn in.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The letterboxed panel with the boxes on it.
+
+    Notes
+    -----
+    The boxes are drawn after the resize, so their stroke does not shrink with the picture. A dense
+    answer has no room for a label above every box, which is why the count belongs in the panel
+    title: naming each object would cover the objects it names.
+    """
+    cell = panel(image, side, side)
+    scale = min(cell.width / image.width, cell.height / image.height)
+    offset_x = (cell.width - round(image.width * scale)) // 2
+    offset_y = (cell.height - round(image.height * scale)) // 2
     draw = ImageDraw.Draw(cell)
-    for order, obj in enumerate(objects):
+    for obj in objects:
         bbox = obj.get("bbox")
         if not isinstance(bbox, Sequence) or len(bbox) < 4:
             continue
         x, y, width, height = (float(value) for value in bbox[:4])
-        colour = ((255, 140, 0) if str(obj.get("category")) == "potted plant"
-                  else STROKES[order % len(STROKES)])
-        rectangle = [
-            offset_x + x * scale,
-            offset_y + y * scale,
-            offset_x + (x + width) * scale,
-            offset_y + (y + height) * scale,
-        ]
-        draw.rectangle(rectangle, outline=colour, width=4)
-        score = obj.get("score")
-        text = str(obj.get("category") or "object")
-        if score is not None:
-            text += f" {float(score):.2f}"
-        label(draw, (int(rectangle[0]), max(2, int(rectangle[1]) - 24)),
-              text, 16, colour, bold=True)
-
-
-def draw_yolo(image: Image.Image, client: global_wheat.Client) -> None:
-    """The same photograph through the detector and the instance-mask head."""
-    prepared = image.copy()
-    prepared.thumbnail((1024, 1024), Image.LANCZOS)
-    payload = io.BytesIO()
-    prepared.save(payload, format="JPEG", quality=90)
-    bytes_ = payload.getvalue()
-    detection = client.predict_file(
-        "yolo26-ultralytics", bytes_, confidence_threshold=0.25, imgsz=1024
-    )
-    segmentation = client.predict_file(
-        "yolo26-seg-ultralytics", bytes_, confidence_threshold=0.25, imgsz=1024
-    )
-    boxes = panel(prepared, 420, 420)
-    draw_answer_boxes(boxes, prepared.size, detection["objects"])
-    masks = instance_overlay(
-        prepared, segmentation["objects"], (255, 140, 0), {"potted plant": (255, 140, 0)}
-    )
-    masks = panel(masks, 420, 420)
-    draw_answer_boxes(masks, prepared.size, segmentation["objects"])
-    save(
-        figure(
-            (boxes, "yolo26-ultralytics — boxes", "MODEL"),
-            (masks, "yolo26-seg — boxes + masks", "MODEL"),
-        ),
-        MODELS / "yolo-detection-and-segmentation.jpg",
-    )
+        draw.rectangle(
+            [
+                offset_x + x * scale,
+                offset_y + y * scale,
+                offset_x + (x + width) * scale,
+                offset_y + (y + height) * scale,
+            ],
+            outline=colour,
+            width=3,
+        )
+    return cell
 
 
 def draw_internvl(image: Image.Image, client: global_wheat.Client) -> None:

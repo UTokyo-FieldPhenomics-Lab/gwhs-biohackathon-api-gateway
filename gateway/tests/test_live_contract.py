@@ -62,12 +62,6 @@ def photograph() -> bytes:
     return httpx.get(f"{DATA}/gwhd/images/00000000.jpg", timeout=120.0).content
 
 
-@pytest.fixture(scope="session")
-def carrot() -> bytes:
-    """Fetch the public example photograph a detector finds carrots in."""
-    return httpx.get(f"{DATA}/dev/carrot.jpg", timeout=120.0).content
-
-
 def require(models: dict[str, dict[str, Any]], model: str) -> dict[str, Any]:
     """Skip a test when a model has no machine answering, which is not a contract failure."""
     entry = models.get(model)
@@ -329,8 +323,11 @@ def test_an_unknown_model_is_not_found(client: httpx.Client) -> None:
         "sprout-l-gwfss",
         "tasselnetv4",
         "wevisone-vl-4b",
-        "yolo26-seg-ultralytics",
-        "yolo26-ultralytics",
+        "yolo11x-head-structure-seg-allviews",
+        "yolo11x-head-structure-seg-sideviews",
+        "yolo11x-head-detect",
+        "yolo26m-head-detect",
+        "yolo11l-head-detect",
     ],
 )
 def test_the_docs_fixture_matches_the_live_declaration(
@@ -410,37 +407,59 @@ def test_a_backbone_answers_its_tokens(
     assert len(raw) == rows * columns * dim * 2, "one little-endian float16 per value"
 
 
-def test_a_detector_finds_nothing_on_a_wheat_plot(
-    client: httpx.Client, models: dict[str, dict[str, Any]]
-) -> None:
-    """The yolo page says a gwhd image answers an empty list; COCO knows no wheat."""
-    require(models, "yolo26-ultralytics")
-    body = client.post(
-        "/models/yolo26-ultralytics/predict", json={"dataset": "gwhd", "row": 0}
-    ).json()
-    assert body["objects"] == [] and body["resolution_used"] == 1280
+GWH_STRUCTURE_CLASSES = {
+    "peduncle",
+    "spikelet _-_underdeveloped_side1",
+    "spikelet _-_underdeveloped_side2",
+    "spikelet_-_side1",
+    "spikelet_-_side2",
+    "spikelet_-_terminal",
+    "spikelet_-_terminal_underdeveloped",
+}
+"""The seven classes a GWHS structure head answers, as the published vocabulary spells them."""
 
 
 @pytest.mark.parametrize(
-    ("model", "masked"),
-    [("yolo26-ultralytics", False), ("yolo26-seg-ultralytics", True)],
+    "model",
+    ["yolo11x-head-structure-seg-allviews", "yolo11x-head-structure-seg-sideviews"],
 )
-def test_a_detector_finds_the_example_photograph(
-    client: httpx.Client,
-    models: dict[str, dict[str, Any]],
-    carrot: bytes,
-    model: str,
-    masked: bool,
+def test_a_wheat_structure_detector_answers_masks(
+    client: httpx.Client, models: dict[str, dict[str, Any]], model: str
 ) -> None:
-    """The dev photographs are the documented example for a COCO checkpoint."""
+    """Both views of the YOLO11x-seg pair answer the seven GWHS structure classes on one ear."""
     require(models, model)
     body = client.post(
-        f"/models/{model}/predict/upload",
-        params={"confidence_threshold": 0.25},
-        files={"file": ("carrot.jpg", carrot, "image/jpeg")},
+        f"/models/{model}/predict",
+        params={"confidence_threshold": 0.35, "imgsz": 1024},
+        json={"dataset": "gwhs-temp", "row": 9},
     ).json()
-    assert body["objects"] and {obj["category"] for obj in body["objects"]} == {"carrot"}
-    assert all(("rle" in obj) is masked for obj in body["objects"])
+    assert body["objects"]
+    assert all("rle" in obj for obj in body["objects"])
+    assert body["resolution_used"] == 1024
+    assert {obj["category"] for obj in body["objects"]} <= GWH_STRUCTURE_CLASSES
+
+
+@pytest.mark.parametrize(
+    "model", ["yolo11x-head-detect", "yolo26m-head-detect", "yolo11l-head-detect"]
+)
+def test_a_wheat_head_detector_answers_boxes(
+    client: httpx.Client, models: dict[str, dict[str, Any]], model: str
+) -> None:
+    """Every GWHD detector answers one box per head, with a box area and no mask."""
+    require(models, model)
+    body = client.post(
+        f"/models/{model}/predict",
+        params={"confidence_threshold": 0.25, "imgsz": 1024},
+        json={"dataset": "gwhd", "row": 4},
+    ).json()
+    assert body["objects"]
+    assert body["resolution_used"] == 1024
+    for obj in body["objects"]:
+        assert obj["category"] == "wheat_head"
+        assert len(obj["bbox"]) == 4 and obj["bbox"][2] > 0 and obj["bbox"][3] > 0
+        assert 0.0 <= obj["score"] <= 1.0
+        assert obj["area"] == pytest.approx(obj["bbox"][2] * obj["bbox"][3])
+        assert "rle" not in obj
 
 
 def test_an_open_vocabulary_model_uses_the_phrase_as_the_class(
@@ -526,7 +545,7 @@ def test_a_hosted_picture_model_generates_and_edits(
         ("sam3.1-meta", {"prompt": "wheat head", "imgsz": 100}, 400, "invalid_request"),
         ("sam3.1-meta", {"prompt": "x" * 201}, 400, "invalid_request"),
         ("tasselnetv4", {}, 400, "invalid_request"),
-        ("yolo26-ultralytics", {"imgsz": 320}, 400, "invalid_request"),
+        ("yolo11x-head-structure-seg-allviews", {"imgsz": 320}, 400, "invalid_request"),
         ("wevisone-vl-4b", {"prompt": "x", "max_instances": 101}, 400, "invalid_request"),
     ],
 )

@@ -52,14 +52,21 @@ exact match, returning every row that carries it (usually one), and not listed i
 | open-vocabulary instance masks | `wevisone-vl-4b` |
 | semantic organ masks | `gwfss-segformer-b4`, `sprout-l-gwfss`, `sprout2-semantic` |
 | instance masks (open-vocab) | `sam3.1-meta`, `wevisone-vl-4b`, `sprout2-instance` |
-| single-ear spikelet instances (structure / symptom) | `gwhs-mask2former-structure`, `gwhs-mask2former-symptom` |
+| single-ear spikelet instances (structure / symptom) | `gwhs-mask2former-structure`, `gwhs-mask2former-symptom`, `yolo11x-head-structure-seg-allviews`, `yolo11x-head-structure-seg-sideviews` |
+| wheat-head boxes in a canopy (GWHD) | `yolo11l-head-detect`, `yolo11x-head-detect`, `yolo26m-head-detect` |
 | a count from exemplar boxes | `tasselnetv4` |
 | dense features or a CLS vector | `dinov3-vitl16`, `dinov3-vith16plus` |
-| COCO boxes or instance masks | `yolo26-ultralytics`, `yolo26-seg-ultralytics` |
 | prose, a picture or an edit of one | `internvl-u` |
 | a prompt-only picture | `nano-banana-3`, `nano-banana-2.1`, `nano-banana-2`, `nano-banana-pro` |
 
-This table is current, not exhaustive: `GET /models` is the live list.
+This table is current, not exhaustive: `GET /models` is the live list. The two YOLO11x segmenter ids
+answer the structure vocabulary only: use `-allviews` by default, `-sideviews` for left/right
+symmetry on a profile (`side_view`) ear, and `gwhs-mask2former-symptom` for colour. The three GWHD
+detector ids answer one class, `wheat_head`, and one box per head: `yolo11l-head-detect` has the
+highest recall and average domain accuracy for practical canopy inference, but its training split is
+unpublished, so `yolo11x-head-detect` is the strict GWHD 2021 baseline to quote (75.06 mAP@50 at
+1024) and `yolo26m-head-detect` trades a little accuracy for speed (~8 ms at 640, 22 M parameters).
+A detector answer carries no `rle`; `len(objects)` is the head count.
 
 ## Run a model
 
@@ -87,7 +94,9 @@ curl -s -H "X-API-Key: $GLOBAL_WHEAT_API_KEY" -H "Content-Type: application/json
 ## Read the answer
 
 `objects` is present; it may be empty. An object has `category`, `score`, `bbox` `[x,y,w,h]` in the
-image's pixels, `area`, and `rle` (COCO compressed) where a mask exists. A counting model adds
+image's pixels, `area`, and `rle` (COCO compressed) where a mask exists. A detector's object has no
+`rle` and its `area` is the box's `w × h`; a segmenter's `area` is the mask's pixel count. A counting
+model adds
 `count` and `density` (`size` `[rows,columns]`, `values` row-major); a backbone adds `embedding` and
 `features`; a prose/picture model adds `answer` and/or `image`. A Nano Banana edit at
 `aspect_ratio=auto` adds `frame` — the picture you sent, as fractions of `image.data` — and the
@@ -114,7 +123,8 @@ JavaScript: `global-wheat.js` plus `.web.js`/`.node.js`; Java: `GlobalWheat.java
   retrying.
 - `502`/`503`/`504`: one retry is reasonable; `400`: fix the request, do not retry. A retried
   `generate` is a new picture and a new charge.
-- Uploads: 15 MB, 50 megapixels; some models cap lower (YOLO26-seg 4 MP, WeVisOne 4 MP).
+- Uploads: 15 MB, 50 megapixels; some models cap lower (YOLO11x GWHS 12 MP, WeVisOne 4 MP). The three
+  GWHD detectors admit the full 50 MP; the YOLO segmenters 12 MP.
 
 See `https://docs.global-wheat.com/api/http/` for the full policy and
 `https://api.global-wheat.com/openapi.json` for the schema.
