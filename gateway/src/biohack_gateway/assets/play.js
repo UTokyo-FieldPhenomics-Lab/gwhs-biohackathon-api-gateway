@@ -2747,16 +2747,73 @@
     return layer;
   };
 
+  const hexOf = (rgb) =>
+    "#" + rgb.map((value) => value.toString(16).padStart(2, "0")).join("");
+
   // The palette a mask prompt asked the model for, as the page's own colour map: for a semantic
   // answer its entries are exactly the classes the objects carry, so the overlay and the raw picture
-  // agree. An instance answer uses one category for every object and its colours name no class, so
-  // those keep the page's per-object colours — the same rendering every other instance answer gets.
+  // agree.
   const maskPalette = (spec) => {
     if (!spec || spec.task !== "semantic" || !Array.isArray(spec.palette)) return new Map();
     return new Map(spec.palette.map((entry) => [
       String(entry.category).toLowerCase(),
-      "#" + entry.rgb.map((value) => value.toString(16).padStart(2, "0")).join(""),
+      hexOf(entry.rgb),
     ]));
+  };
+
+  // The palette colour an instance object was actually painted in, read back from the cropped
+  // picture under its mask. That way flipping the results eye on shows a green box around a green
+  // mask rather than a fallback cycle colour that disagrees with the picture beneath it.
+  const instanceColour = (object, pixels, spec) => {
+    if (!pixels || !spec || !Array.isArray(spec.palette) || !spec.palette.length) return null;
+    const plane = maskPlane(object);
+    if (!plane) return null;
+    const {data, width, height} = plane;
+    let red = 0, green = 0, blue = 0, samples = 0;
+    const stride = Math.max(1, Math.floor(data.length / 256));
+    for (let index = 0; index < data.length; index += stride) {
+      if (!data[index]) continue;
+      const x = index % width;
+      const y = (index - x) / width;
+      const sx = Math.min(pixels.width - 1, Math.floor((x * pixels.width) / width));
+      const sy = Math.min(pixels.height - 1, Math.floor((y * pixels.height) / height));
+      const offset = (sy * pixels.width + sx) * 4;
+      red += pixels.data[offset];
+      green += pixels.data[offset + 1];
+      blue += pixels.data[offset + 2];
+      samples += 1;
+      if (samples >= 64) break;
+    }
+    if (!samples) {
+      for (let index = 0; index < data.length; index++) {
+        if (!data[index]) continue;
+        const x = index % width;
+        const y = (index - x) / width;
+        const sx = Math.min(pixels.width - 1, Math.floor((x * pixels.width) / width));
+        const sy = Math.min(pixels.height - 1, Math.floor((y * pixels.height) / height));
+        const offset = (sy * pixels.width + sx) * 4;
+        red = pixels.data[offset];
+        green = pixels.data[offset + 1];
+        blue = pixels.data[offset + 2];
+        samples = 1;
+        break;
+      }
+    }
+    if (!samples) return null;
+    red /= samples;
+    green /= samples;
+    blue /= samples;
+    let best = spec.palette[0].rgb;
+    let closest = Infinity;
+    for (const entry of spec.palette) {
+      const [er, eg, eb] = entry.rgb;
+      const distance = (red - er) ** 2 + (green - eg) ** 2 + (blue - eb) ** 2;
+      if (distance < closest) {
+        closest = distance;
+        best = entry.rgb;
+      }
+    }
+    return {colour: hexOf(best), declared: false};
   };
 
   // The size the decoded objects are asked for: the photograph's own pixels, which is the one
@@ -2829,6 +2886,7 @@
     // size below lands them in its pixels, which is the only system the boxes are placed in.
     let masks = false;
     let maskError = null;
+    let maskPixels = null;
     if (spec) {
       if (!result) {
         maskError = "the answer carried no picture to decode";
@@ -2837,16 +2895,20 @@
       } else {
         try {
           const pixels = picturePixels(result);
+          maskPixels = pixels;
           const size = maskSize(answer, image);
           const options = {size};
           // An instance answer's specks are JPEG edge bleed, not spikelets: the picture the model
           // answers is compressed, and a colour on straw leaves a few pixels along an object's edge
-          // that survive the palette threshold as a component of their own. The floor is one part in
-          // five thousand of the picture the decoder reads, never below 25 px — at 318×1344 that is
-          // 85 px, which drops those flecks while every real spikelet, hundreds of pixels here, is
-          // kept. Semantic answers keep the client's own default.
+          // that survive the palette threshold as a component of their own. One part in ten
+          // thousand of the picture — clamped to 25..80 px, so 43 px at 318×1344 and 80 px at 1K —
+          // drops boundary flecks without discarding slender disconnected parts on larger frames.
+          // Semantic answers keep the client's own default.
           if (spec.task === "instance") {
-            options.min_pixels = Math.max(25, Math.round(pixels.width * pixels.height * 0.0002));
+            options.min_pixels = Math.min(
+              80,
+              Math.max(25, Math.round(pixels.width * pixels.height * 0.0001)),
+            );
           }
           objects = GlobalWheat.decode_mask(pixels, spec, options);
           masks = true;
@@ -2856,8 +2918,10 @@
       }
     }
 
+    const activePalette = masks ? maskPalette(spec) : palette;
     const colours = objects.map((object, order) =>
-      colourOf(object, order, masks ? maskPalette(spec) : palette));
+      (masks && spec.task === "instance" && instanceColour(object, maskPixels, spec)) ||
+      colourOf(object, order, activePalette));
     const maskDecoder = typeof GlobalWheat?.rle_decode === "function";
     const layer = document.createElement("canvas");
     layer.width = width;

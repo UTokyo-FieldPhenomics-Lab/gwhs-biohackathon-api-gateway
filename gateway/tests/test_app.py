@@ -845,20 +845,19 @@ def test_an_instance_mask_drops_the_specks_jpeg_edges_leave(client: TestClient) 
     """A compressed answer bleeds colour along an object's edge, and the decoder keeps it.
 
     The picture the model answers is JPEG, so the boundary between a mask colour and straw leaves a
-    few pixels that survive the palette threshold as their own 8-connected component. They are not
-    spikelets. At 318×1344 a floor of one part in five thousand — 85 px, and never below 25 — is
-    under every real spikelet and over the flecks. A semantic answer has one object per class and no
-    flecks to drop, so it keeps the client's own default instead of paying for a threshold it does
-    not need.
+    few pixels that survive the palette threshold as their own 8-connected component. One part in
+    ten thousand of the picture — clamped to 25..80 px, so 43 px at 318×1344 and 80 px at 1K —
+    drops flecks without discarding slender disconnected parts on larger frames. A semantic answer
+    keeps the client's own default instead of paying for a threshold it does not need.
     """
     page = client.get(PLAY_PATH).text
 
     assert 'if (spec.task === "instance") {' in page
-    assert (
-        "options.min_pixels = Math.max(25, Math.round(pixels.width * pixels.height * 0.0002));"
-        in page
-    )
+    assert "Math.min(\n              80," in page
+    assert "Math.max(25, Math.round(pixels.width * pixels.height * 0.0001))," in page
     assert "const options = {size};" in page, "semantic keeps the client's default options"
+    assert "const instanceColour = (object, pixels, spec) => {" in page
+    assert 'masks && spec.task === "instance" && instanceColour(object, maskPixels, spec)' in page
 
 
 def test_the_picture_zooms_and_pans_inside_its_pane(client: TestClient) -> None:
