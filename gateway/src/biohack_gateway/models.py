@@ -2597,13 +2597,14 @@ async def watch_pool(registry: ModelRegistry, interval: float | None = None) -> 
         await asyncio.to_thread(registry.probe)
 
 
-MAX_QUERY_BYTES = 2048
+MAX_QUERY_BYTES = 8192
 """Bytes one query string may carry.
 
 A transport cap, not a parameter's: the whole query is forwarded verbatim to a backend, so an
 unbounded one is a cheap way to make the pool carry it. It replaced a 200-character cap on one
 parameter name, because the names belong to the model and this package may not know which of them is
-the long one. Two kilobytes is about sixty hand-written boxes.
+the long one. Eight kilobytes leaves room for detailed palette prompts while staying inside the
+HTTP server's request-line budget.
 """
 
 _IMAGE_MAGIC: tuple[tuple[bytes, str], ...] = (

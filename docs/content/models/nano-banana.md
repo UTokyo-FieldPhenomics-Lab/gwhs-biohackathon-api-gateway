@@ -68,8 +68,8 @@ produced.
 
 **Limits**
 
-- `prompt` is required and at most 300 characters; the query is capped at 2 KB, so a longer prompt is a
-  `400` rather than a truncated instruction.
+- `prompt` is required; the query string is capped at 8 KB, so a longer request is a `400` rather than a
+  truncated instruction.
 - `4K` is not offered: its base64 body can exceed the gateway's 16 MiB answer ceiling.
 - At most **two** pictures are generated at once across all teams; a third is refused rather than
   queued. A picture also takes one of your three inferences.
@@ -179,7 +179,7 @@ URL, with no body.
 <!-- parameters:nano-banana-3:start -->
 | parameter | default | accepts | what it does |
 |---|---|---|---|
-| `prompt` | — | text, at most 300 characters | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
+| `prompt` | — | text | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
 | `aspect_ratio` | `auto` | `auto`, `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | The shape of the answer. `auto` keeps the frame of the picture you sent on an edit — the canvas is extended to the nearest supported ratio and the answer maps back to it — and is 1:1 for a generate. Any other value asks for a new frame: the answer is then a reframe and does not align with the picture you sent. |
 | `image_size` | `1K` | `1K`, `2K` | The longer side of the picture. The list is what this deployment offers, not the upstream model's full range: 4K is left out because its answer can exceed the gateway's payload ceiling. |
 <!-- parameters:nano-banana-3:end -->
@@ -189,7 +189,7 @@ URL, with no body.
 <!-- parameters:nano-banana-2.1:start -->
 | parameter | default | accepts | what it does |
 |---|---|---|---|
-| `prompt` | — | text, at most 300 characters | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
+| `prompt` | — | text | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
 | `aspect_ratio` | `auto` | `auto`, `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | The shape of the answer. `auto` keeps the frame of the picture you sent on an edit — the canvas is extended to the nearest supported ratio and the answer maps back to it — and is 1:1 for a generate. Any other value asks for a new frame: the answer is then a reframe and does not align with the picture you sent. |
 | `image_size` | `1K` | `1K`, `2K` | The longer side of the picture. The list is what this deployment offers, not the upstream model's full range: 4K is left out because its answer can exceed the gateway's payload ceiling. |
 <!-- parameters:nano-banana-2.1:end -->
@@ -199,7 +199,7 @@ URL, with no body.
 <!-- parameters:nano-banana-2:start -->
 | parameter | default | accepts | what it does |
 |---|---|---|---|
-| `prompt` | — | text, at most 300 characters | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
+| `prompt` | — | text | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
 | `aspect_ratio` | `auto` | `auto`, `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | The shape of the answer. `auto` keeps the frame of the picture you sent on an edit — the canvas is extended to the nearest supported ratio and the answer maps back to it — and is 1:1 for a generate. Any other value asks for a new frame: the answer is then a reframe and does not align with the picture you sent. |
 | `image_size` | `1K` | `512`, `1K`, `2K` | The longer side of the picture. The list is what this deployment offers, not the upstream model's full range: 4K is left out because its answer can exceed the gateway's payload ceiling. |
 <!-- parameters:nano-banana-2:end -->
@@ -209,7 +209,7 @@ URL, with no body.
 <!-- parameters:nano-banana-pro:start -->
 | parameter | default | accepts | what it does |
 |---|---|---|---|
-| `prompt` | — | text, at most 300 characters | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
+| `prompt` | — | text | What to draw, or how to change the picture you sent. Required: this model has no default prompt. |
 | `aspect_ratio` | `auto` | `auto`, `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9` | The shape of the answer. `auto` keeps the frame of the picture you sent on an edit — the canvas is extended to the nearest supported ratio and the answer maps back to it — and is 1:1 for a generate. Any other value asks for a new frame: the answer is then a reframe and does not align with the picture you sent. |
 | `image_size` | `1K` | `1K` | The longer side of the picture. The list is what this deployment offers, not the upstream model's full range: 4K is left out because its answer can exceed the gateway's payload ceiling. |
 <!-- parameters:nano-banana-pro:end -->

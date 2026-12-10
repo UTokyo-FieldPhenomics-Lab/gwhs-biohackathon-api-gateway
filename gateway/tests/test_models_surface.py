@@ -32,6 +32,7 @@ from fastapi.testclient import TestClient
 from biohack_gateway.app import create_app, occupies_lane
 from biohack_gateway.cache import ResultCache
 from biohack_gateway.models import (
+    MAX_QUERY_BYTES,
     RESPONSE_TIMEOUT_SECONDS,
     UNHEALTHY_SECONDS,
     ComputedBy,
@@ -2497,7 +2498,7 @@ def test_a_query_longer_than_the_cap_is_refused(client: TestClient) -> None:
         f"/models/{MODEL}/predict",
         headers=KEY,
         json={"dataset": "gwhd", "row": 0},
-        params={"prompt": "w" * 5000},
+        params={"prompt": "w" * (MAX_QUERY_BYTES + 1)},
     )
 
     assert response.status_code == 400
