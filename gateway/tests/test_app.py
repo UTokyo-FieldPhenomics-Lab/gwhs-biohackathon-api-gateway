@@ -536,7 +536,11 @@ def test_the_model_page_has_one_view_toggle_per_layer(client: TestClient) -> Non
         "{image: true, masks: true, results: false, geometry: true, legend: false, "
         "watermark: true};" in page
     )
-    assert '"gwfss-segformer-b4": {geometry: false, legend: true, landing: true},' in page
+    # The landing model keeps its preset, and carries the example that is still answerable from the
+    # cache when no backend is running — the one call a first-time reader presses.
+    assert '"gwfss-segformer-b4": {' in page
+    assert "landing: true" in page
+    assert '{label: "gwfss organs", dataset: "gwfss", row: 4}' in page
 
 
 def test_the_boxes_switch_sits_beside_the_list_it_switches(client: TestClient) -> None:

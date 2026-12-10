@@ -213,6 +213,12 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
 - **A chip also sets the layers its answer needs.** A mask model's chip opens masks and geometry; a
   detector's leaves the masks layer off, because an answer with no mask draws nothing under it. The
   reader's own toggle still wins the moment they press one — the chip only decides where it starts.
+- **A stopped backend leaves the published-row chip answering.** Every model carries at least one
+  example that names a row, because the cache answers it before a backend is consulted; the page says
+  at the top and on the model row that the GPU is stopped, and marks an upload chip as needing it,
+  since an upload is not cached. Warm each chip's key before stopping a backend, and require
+  `cached: true` on the second call rather than assuming the first was stored.
+  [The page without a GPU](../references/2026121010_play-without-a-gpu-backend.md).
 
 - **Let a family group the picker, never the request.** Two checkpoints stay two model ids; the
   second control chooses one, and the sample curl names that id. A family value is a page label and

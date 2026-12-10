@@ -372,6 +372,12 @@ body {
 #play #examples button:hover {
   border-color: var(--ink);
 }
+/* A chip whose call cannot answer while the GPU backend is stopped: an upload is not cached, so the
+   chip stays pressable — the controls and the command line are still the lesson — but says so. */
+#play #examples button.needs-gpu {
+  opacity: 0.55;
+  border-style: dashed;
+}
 
 /* The result. The canvas is black until an image is drawn on it, so it stays hidden until there is
    one — a blank rectangle would read as a model that found nothing.

@@ -136,12 +136,20 @@
     {label: "a potted plant", image: DEMO_IMAGE_PREFIX + "potted-plant.jpg", params: {confidence_threshold: 0.25, imgsz: 1024}},
   ];
   const MODEL_PRESETS = {
-    "gwfss-segformer-b4": {geometry: false, legend: true, landing: true},
+    "gwfss-segformer-b4": {
+      geometry: false, legend: true, landing: true,
+      // The landing model needs a chip most of all: it is the call a first-time reader presses, and
+      // a published row is the one request that still answers when the GPU backend is stopped.
+      examples: [{label: "gwfss organs", dataset: "gwfss", row: 4}],
+    },
     // The same dataset and the same answer shape as the landing model, from the laboratory's own
     // foundation model fine-tuned on it — so a reader can put the two masks side by side without
     // learning a second set of colours. It does not take the landing slot: a first-time reader
     // should meet the checkpoint with the published evaluation.
-    "sprout-l-gwfss": {geometry: false, legend: true},
+    "sprout-l-gwfss": {
+      geometry: false, legend: true,
+      examples: [{label: "organs at row 4", dataset: "gwfss", row: 4}],
+    },
     "sprout2-semantic": {
       geometry: false,
       legend: true,
@@ -195,8 +203,14 @@
     // `results` is the layer for a model's pixel output, whatever shape it takes: a feature grid
     // tinted over the photograph, or a picture that replaces it. The eye is hidden again for every
     // model without this entry.
-    "dinov3-vitl16": {geometry: false, masks: false, results: true},
-    "dinov3-vith16plus": {geometry: false, masks: false, results: true},
+    "dinov3-vitl16": {
+      geometry: false, masks: false, results: true,
+      examples: [{label: "features of row 3", dataset: "gwfss", row: 3}],
+    },
+    "dinov3-vith16plus": {
+      geometry: false, masks: false, results: true,
+      examples: [{label: "features of row 3", dataset: "gwfss", row: 3}],
+    },
     // One product line, four tiers: 3 is the newer checkpoint at 2.1's price and the one the picker
     // offers first, 2.1 the older one it succeeds, 2 the earliest, Pro the largest. They are
     // different upstream models, not checkpoints of one; the picker still sends the id, and the
@@ -755,6 +769,13 @@
       button.title = example.image
         ? "a photograph this model knows a class for, with the parameters the call was measured at"
         : "the parameters this call was measured with";
+      // An upload is not cached, so an example that goes through the file control is the one kind of
+      // chip that cannot answer while the GPU backend is stopped. It stays pressable — the controls
+      // and the command line are still the lesson — and says why Run will refuse.
+      if (example.image && !declaration.backends_up) {
+        button.classList.add("needs-gpu");
+        button.title += " · needs the GPU backend: an uploaded picture is not cached";
+      }
       button.addEventListener("click", () => applyExample(example));
       box.append(button);
     }
@@ -1049,6 +1070,18 @@
     say($("model-state"), facts.text + " · checked " + seconds + " s ago", facts.bad ? false : null);
   };
 
+  // Every model the same verdict: the GPU side is gone, and what still answers is whatever the cache
+  // holds. Said once at the top of the page, because the model row already says it for one id.
+  const showGpuNotice = (models) => {
+    const notice = $("gpu-notice");
+    const stopped = models.length > 0 && models.every((entry) => !entry.backends_up);
+    notice.hidden = !stopped;
+    notice.textContent = stopped
+      ? "The GPU backend is stopped. A published-row example still answers from the gateway's cache; " +
+        "an uploaded picture or a generation needs the GPU."
+      : "";
+  };
+
   const showFacts = (entry) => {
     const parts = [];
     if (entry.backends_up) {
@@ -1059,7 +1092,7 @@
           (entry.max_in_flight === 1 ? " request at a time" : " requests at a time"));
       }
     } else {
-      parts.push("no backend is answering, so nothing can be run");
+      parts.push("GPU backend stopped · only cached examples answer");
     }
     facts = {
       text: parts.join(" · "),
@@ -1150,6 +1183,7 @@
       preview();
       const directory = await call("/models");
       buildModelChoices(directory.models);
+      showGpuNotice(directory.models);
       // A link may name the model it wants — `/play?model=<id>` — which is how a model page sends a
       // reader here with the choice already made. The id picks both dropdowns, so a family link lands
       // on the checkpoint it named. An id this gateway does not serve is ignored rather than shown:

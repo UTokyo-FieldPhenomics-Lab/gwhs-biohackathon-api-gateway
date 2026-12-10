@@ -2281,7 +2281,10 @@ class ModelRegistry:
         if not backends:
             raise HTTPException(
                 status_code=503,
-                detail="no backend is answering for this model right now",
+                detail=(
+                    "the GPU backend for this model is unavailable right now; "
+                    "a published-row answer that is already cached still answers"
+                ),
             )
 
         headers = {
