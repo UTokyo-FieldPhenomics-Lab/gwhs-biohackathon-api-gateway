@@ -48,7 +48,7 @@ is only the container a decoded layer arrives in — a mask as a NumPy array, a 
 | `generate(id, …)` | make a picture from a prompt, with no image of your own |
 | `predict_file(id, image, …)` | run a model on your own photograph, resized before it is sent |
 | `mask_prompt(classes, task=…)` | the instruction that asks a picture model for flat-colour masks, and the palette that reads them |
-| `decode_mask(picture, spec, …)` | a generated picture back into `objects`, at the size of the image you sent |
+| `decode_mask(picture, spec, …)` | a generated picture back into `objects` — one per class or per instance — at the size of the image you sent |
 | `label_masks(pixels, …, id)` | one mask per class, from a palette mask and the dataset's palette |
 | `fetch(url)` | any `image_url` or `mask_url` a response carried, with no key sent |
 | `ApiError` | one refusal: `status`, `code`, and the API's own `message` |
@@ -101,19 +101,35 @@ Java client always decodes.
 
 ## Masks from a picture
 
-A picture model cannot answer `objects`: it draws the masks into the picture it returns. `mask_prompt`
-writes the instruction that binds every class to one exact RGB value, and `decode_mask` reads those
-pixels back into the object list a segmentation model answers — on your machine, at the size of the
-picture you sent:
+A picture model cannot answer `objects`: it draws the masks into the picture it returns, and the
+answer's list stays empty. `mask_prompt` writes the instruction that binds every class to one exact
+RGB value, and `decode_mask` reads those colours back — on your machine — into the object list a
+segmentation model answers, at the size of the picture you sent. Each object carries `category`,
+`bbox`, `score`, `area` and `mask`.
+
+- `semantic` takes 1–9 classes as a comma-separated string and answers **one object per class**,
+  whose mask covers every pixel of that class.
+- `instance` takes **one** class and answers **one object per instance**: every separate 8-connected
+  region of a palette colour is its own object, so two spikelets that do not touch are two objects
+  even when the model painted them the same colour. Disconnected regions are never merged into one
+  object — that would stretch a single box across the picture. `min_pixels` (default 5) drops specks.
+
+Both tasks are the same two calls — `predict` with the prompt, then `decode_mask` on its answer:
 
 === "Python"
 
     ```python
     from global_wheat import Client, decode_mask, mask_prompt
 
-    spec = mask_prompt("wheat head, wheat leaf, wheat stem")   # task="instance" for instances
-    answer = client.predict("nano-banana-3", "gwfss", 4, prompt=spec["prompt"], image_size="1K")
-    answer["objects"] = decode_mask(answer, spec)
+    client = Client()
+
+    semantic = mask_prompt("wheat head, wheat leaf, wheat stem")
+    answer = client.predict("nano-banana-3", "gwfss", 4, prompt=semantic["prompt"], image_size="1K")
+    objects = decode_mask(answer, semantic)          # one object per class
+
+    instance = mask_prompt("wheat spikelet", task="instance")
+    answer = client.predict("nano-banana-3", "gwfss", 4, prompt=instance["prompt"], image_size="1K")
+    spikelets = decode_mask(answer, instance)        # one object per spikelet
     ```
 
 === "JavaScript"
@@ -121,32 +137,56 @@ picture you sent:
     ```js
     import {decode_mask, mask_prompt} from "https://docs.global-wheat.com/clients/global-wheat.web.js";
 
-    const spec = mask_prompt("wheat head, wheat leaf, wheat stem");   // "instance" for instances
-    const answer = await client.predict("nano-banana-3", "gwfss", 4, {
-      prompt: spec.prompt, image_size: "1K",
+    const semantic = mask_prompt("wheat head, wheat leaf, wheat stem");
+    const painted = await client.predict("nano-banana-3", "gwfss", 4, {
+      prompt: semantic.prompt, image_size: "1K",
     });
-    answer.objects = await decode_mask(answer, spec);
+    const objects = await decode_mask(painted, semantic);   // one object per class
+
+    const instance = mask_prompt("wheat spikelet", "instance");
+    const paintedInstance = await client.predict("nano-banana-3", "gwfss", 4, {
+      prompt: instance.prompt, image_size: "1K",
+    });
+    const spikelets = await decode_mask(paintedInstance, instance);   // one object per spikelet
     ```
 
 === "Java"
 
     ```java
-    Map<String, Object> spec = GlobalWheat.mask_prompt("wheat head, wheat leaf, wheat stem");
-    Map<String, Object> answer = client.predict("nano-banana-3", "gwfss", 4,
-        Map.of("prompt", spec.get("prompt"), "image_size", "1K"));
-    answer.put("objects", GlobalWheat.decode_mask(answer, spec));
+    Map<String, Object> semantic = GlobalWheat.mask_prompt("wheat head, wheat leaf, wheat stem");
+    Map<String, Object> painted = client.predict("nano-banana-3", "gwfss", 4,
+        Map.of("prompt", semantic.get("prompt"), "image_size", "1K"));
+    List<Map<String, Object>> objects = GlobalWheat.decode_mask(painted, semantic);
+
+    Map<String, Object> instance = GlobalWheat.mask_prompt("wheat spikelet", "instance");
+    Map<String, Object> paintedInstance = client.predict("nano-banana-3", "gwfss", 4,
+        Map.of("prompt", instance.get("prompt"), "image_size", "1K"));
+    List<Map<String, Object>> spikelets = GlobalWheat.decode_mask(paintedInstance, instance);
     ```
 
-The call is the same everywhere: `spec["prompt"]` is the model's `prompt` parameter, and
-`decode_mask` takes the answer — its picture and, where the model had to pad one, its `frame`. The
-decoders crop to the frame and report the masks at the frame's size, which is the size of the picture
-you sent. Only the core JavaScript entry takes raw pixels; its browser and Node entries accept the
-answer the same way the other two languages do.
+`predict` answers a **picture**, not geometry: `answer["objects"]` is empty and the masks exist only
+as pixels in `answer["image"]`. `decode_mask` is the local second half. It reads
+`answer["image"]["picture"]` where the client already cropped one, cuts the model's file back to
+`frame` where it had to pad a canvas, matches each pixel to the nearest palette colour within
+`threshold` (default 56 in RGB distance), and reports the objects at the frame's size — the size of
+the picture you sent — or at the picture's own size where the answer has no frame. `score` is the
+mean colour match over the object's pixels, `area` is the decoded mask's own pixel count, and `mask`
+is a boolean mask in your language's container. `median=3` smooths a picture whose edges are noisy,
+and `size=(width, height)` reports the objects at another size.
 
-A decoded mask is a reading of a generated picture, not a measurement: `score` is the colour match,
-not a model's confidence, and `area` is the decoded mask's own pixel count. For fine leaf and stem
-separation or spikelet boundaries, [`sprout2`](../../models/sprout.md) is trained on the annotation
-and is the accurate answer.
+The call is the same everywhere: the spec's `prompt` is the model's `prompt` parameter, and
+`decode_mask` takes the whole answer — its picture and, where the model had to pad one, its `frame`.
+Only the core JavaScript entry takes raw pixels; its browser and Node entries accept the answer the
+same way the other two languages do.
+
+On the model's [playground](https://api.global-wheat.com/play?model=nano-banana-3), tick **Decode mask**
+to do this without writing code: the page builds the prompt from your class list, sends it, and
+draws the decoded objects over the photograph.
+
+A decoded mask is a reading of a generated picture, not a measurement: a colour match is not a
+model's confidence, and a fine boundary is never more accurate than the generation. For fine leaf and
+stem separation or spikelet boundaries, [`sprout2`](../../models/sprout.md) is trained on the
+annotation and is the accurate answer.
 
 ## When it goes wrong
 

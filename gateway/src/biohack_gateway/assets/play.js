@@ -367,7 +367,7 @@
   // clears it, because the next call is the reader's own.
   let demoRun = false;
 
-  // Mask mode: a picture model can answer its masks as data rather than only as pixels. The client
+  // Decode mask: a picture model can answer its masks as data rather than only as pixels. The client
   // builds the instruction from a class list and turns the generated picture back into `objects`,
   // so the page shows two controls and never builds a prompt itself. `maskControls` is rebuilt with
   // each declaration, and is null for a model whose preset carries no `maskMode` or whose client
@@ -711,7 +711,7 @@
     showPoints();
   };
 
-  // Mask mode, as one control in the row of the parameter it rewrites. The model declares one free
+  // Decode mask, as one control in the row of the parameter it rewrites. The model declares one free
   // text parameter and the page never names it: the client builds the instruction from a class list,
   // and that instruction is written into the declared field, so the request, the command and the
   // client snippets all carry it the way they carry any other value — the server is told nothing
@@ -736,9 +736,9 @@
       "ask for exact RGB masks in the generated picture, then decode them back into objects here";
     const check = document.createElement("input");
     check.type = "checkbox";
-    check.setAttribute("aria-label", "Mask mode");
+    check.setAttribute("aria-label", "Decode mask");
     const words = document.createElement("span");
-    words.textContent = "Mask mode";
+    words.textContent = "Decode mask";
     toggle.append(check, words);
     toggle.addEventListener("click", (event) => {
       if (event.target === check) return;
@@ -751,25 +751,44 @@
     panel.className = "mask";
     panel.hidden = true;
     const tasks = segmented({name: "task", default: "semantic"}, ["semantic", "instance"]);
+    // A semantic answer names several classes and an instance answer exactly one, so the caption,
+    // the screen reader's name and the hint are the current task's rather than one word for both.
+    const WORDS = {
+      semantic: {
+        label: "classes",
+        name: "classes, comma-separated",
+        title: "the classes to ask for, separated by commas",
+      },
+      instance: {
+        label: "class",
+        name: "target class",
+        title: "one category to separate into instances",
+      },
+    };
+    const wordsFor = (task) => WORDS[task] || WORDS.semantic;
     const classes = document.createElement("input");
     classes.type = "text";
     classes.id = "mask-classes";
     classes.autocomplete = "off";
     classes.spellcheck = false;
-    classes.setAttribute("aria-label", "classes, comma-separated");
-    classes.title = "the classes to ask for, separated by commas";
+    classes.setAttribute("aria-label", WORDS.semantic.name);
+    classes.title = WORDS.semantic.title;
     const caption = (word) => {
       const span = document.createElement("span");
       span.className = "mask-label";
       span.textContent = word;
       return span;
     };
-    panel.append(caption("task"), tasks, caption("classes"), classes);
+    const classesCaption = caption(WORDS.semantic.label);
+    panel.append(caption("task"), tasks, classesCaption, classes);
 
     const sync = () => {
       const task = tasks.value || "semantic";
+      const wording = wordsFor(task);
       const list = classes.value.trim();
       classes.placeholder = MASK_START[task];
+      classesCaption.textContent = wording.label;
+      classes.setAttribute("aria-label", wording.name);
       let spec = null;
       let problem = "";
       if (!list) {
@@ -787,8 +806,7 @@
       state.spec = problem ? null : spec;
       state.problem = problem;
       classes.setAttribute("aria-invalid", String(Boolean(problem)));
-      if (problem) classes.title = problem;
-      else classes.title = "the classes to ask for, separated by commas";
+      classes.title = problem || wording.title;
       // The instruction is the declared parameter's value, and nothing else is: an invalid list
       // leaves the field empty and unsent rather than sending the list before it, which would ask
       // for one class list and decode another.
@@ -826,7 +844,17 @@
       }
       syncEyes();
     });
-    tasks.addEventListener("input", sync);
+    // Switching the task replaces a suggestion and keeps a list the reader typed: the other task's
+    // default is a suggestion too, so the semantic sentence becomes the one class an instance answer
+    // takes, while `apple, orange` stays and is refused with the real reason.
+    tasks.addEventListener("input", () => {
+      const task = tasks.value || "semantic";
+      const other = task === "instance" ? MASK_START.semantic : MASK_START.instance;
+      if (!classes.value.trim() || classes.value.trim() === other) {
+        classes.value = MASK_START[task];
+      }
+      sync();
+    });
     classes.addEventListener("input", sync);
 
     state.toggle = toggle;
@@ -852,7 +880,7 @@
     // `boxes` parameter has nothing to draw, while the list itself stays for the next one that has.
     boxInput = null;
     pointInput = null;
-    // Mask mode belongs to the declaration on screen: a model without the preset flag, or a client
+    // Decode mask belongs to the declaration on screen: a model without the preset flag, or a client
     // without the two functions, gets the field it always had.
     maskControls = null;
     let maskSlot = Boolean(presetFor(id).maskMode) && maskSupport();
@@ -998,7 +1026,7 @@
     refreshRequest();
     // A chip is a presentation as well as a call: it shows the layers the answer needs. A mask
     // model's chip opens masks and geometry; a detector's chip leaves the masks layer off, because
-    // an answer with no mask would draw nothing under it and read as a miss. Mask mode is the one
+    // an answer with no mask would draw nothing under it and read as a miss. Decode mask is the one
     // example that also brings objects from a picture, so it opens the decoded layer and leaves
     // the raw picture one press away. The reader's own toggles come back the moment they press one.
     view = viewFor(selectedModel());
@@ -1186,13 +1214,13 @@
       $("call-javascript-tab").checked && $("source").value === "upload"
     );
     const calls = clientCalls();
-    // Mask mode validates its class list before a request is made: a list the client refuses has no
+    // Decode mask validates its class list before a request is made: a list the client refuses has no
     // instruction to send, so the command would describe a call that is not the one on the page.
     const maskProblem = maskControls && maskControls.on ? maskControls.problem : "";
     const invalid = $("request-invalid");
     invalid.hidden = !(calls && calls.invalid) && !maskProblem;
     if (maskProblem && !(calls && calls.invalid)) {
-      invalid.textContent = "Mask mode needs a valid class list: " + maskProblem + ".";
+      invalid.textContent = "Decode mask needs a valid class list: " + maskProblem + ".";
     } else if (calls && calls.invalid) {
       invalid.textContent =
         `The ${calls.invalid} field is not a valid list of coordinates; fix it to see the client calls.`;
@@ -1296,7 +1324,7 @@
     // The switch follows the layer: a model whose geometry opens hidden also opens locked, because a
     // drag that draws into a hidden layer is a gesture with no visible result.
     if (!view.geometry) editor = null;
-    // The controls first: Mask mode is what decides whether a picture model's mask and geometry
+    // The controls first: Decode mask is what decides whether a picture model's mask and geometry
     // eyes can hold anything, and `showParameters` rebuilds it from scratch (off).
     showParameters(declaration, id);
     syncEyes();
@@ -1613,7 +1641,7 @@
   };
 
   // An object's pixels as a row-major 0/1 plane and its own size, whichever answer carried them: a
-  // prediction's COCO `rle` decoded by the client, or a `mask` that Mask mode's `decode_mask`
+  // prediction's COCO `rle` decoded by the client, or a `mask` that Decode mask's `decode_mask`
   // already returned. One renderer, because a decoded mask and a predicted one are the same thing
   // on the picture — only where the decoding happened differs.
   const maskPlane = (object) => {
@@ -2796,7 +2824,7 @@
       }
     }
 
-    // Mask mode: the answer is a picture with exact colours in it, and the client turns those back
+    // Decode mask: the answer is a picture with exact colours in it, and the client turns those back
     // into objects on the reader's machine. The crop above gives them the photograph's aspect; the
     // size below lands them in its pixels, which is the only system the boxes are placed in.
     let masks = false;
@@ -3235,6 +3263,13 @@
 
   $("run").addEventListener("click", async () => {
     const state = $("run-state");
+    // A class list the client refuses builds no instruction, so the field is empty and the server
+    // would answer `prompt is required` — a true sentence about the wrong thing. The refusal is said
+    // here instead, in the validator's own words, and nothing is sent.
+    if (maskControls && maskControls.on && maskControls.problem) {
+      say(state, "Decode mask needs a valid class list: " + maskControls.problem, false);
+      return;
+    }
     const upload = $("source").value === "upload";
     const file = $("file").files[0];
     if (upload && !file) {

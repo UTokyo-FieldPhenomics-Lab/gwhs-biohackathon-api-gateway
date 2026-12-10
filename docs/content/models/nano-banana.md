@@ -42,7 +42,7 @@ one 1K picture on 3 or 2.1 is one, a 2K picture costs 1.5, one on `nano-banana-2
 
 **[Try the 3](https://api.global-wheat.com/play?model=nano-banana-3)** — it is selected already,
 and the image's photograph is what the prompt changes. The `results` eye shows the picture the model
-produced; **Mask mode** asks for exact-colour masks and shows them as objects over the photograph.
+produced; **Decode mask** asks for exact-colour masks and shows them as objects over the photograph.
 
 ## When to use it
 
@@ -181,7 +181,7 @@ machine, at the size of the image you sent:
     ```python
     from global_wheat import decode_mask, mask_prompt
 
-    spec = mask_prompt("wheat head, wheat leaf, wheat stem")   # task="instance" for instances
+    spec = mask_prompt("wheat head, wheat leaf, wheat stem")   # one object per class
     answer = client.predict("nano-banana-3", "gwfss", 4, prompt=spec["prompt"], image_size="1K")
     objects = decode_mask(answer, spec)
     ```
@@ -191,7 +191,7 @@ machine, at the size of the image you sent:
     ```js
     import {decode_mask, mask_prompt} from "https://docs.global-wheat.com/clients/global-wheat.web.js";
 
-    const spec = mask_prompt("wheat head, wheat leaf, wheat stem");   // "instance" for instances
+    const spec = mask_prompt("wheat head, wheat leaf, wheat stem");
     const answer = await client.predict("nano-banana-3", "gwfss", 4, {
       prompt: spec.prompt, image_size: "1K",
     });
@@ -207,11 +207,18 @@ machine, at the size of the image you sent:
     List<Map<String, Object>> objects = GlobalWheat.decode_mask(answer, spec);
     ```
 
-Those objects have the same `bbox`, `mask`, `score` and `area` fields as a segmentation model's. The
-decoding is a client-side reading of pixels the model drew: `score` is how closely a colour matched,
-not a confidence, and a fine boundary is never more accurate than the generation. For fine leaf and
-stem separation or spikelet boundaries, [`sprout2`](sprout.md) is trained on the annotation and
-answers the same fields.
+A **semantic** list like the one above answers one object per class. An **instance** request names
+one class — `mask_prompt("wheat spikelet", task="instance")` — and answers one object per separate
+instance: every surviving 8-connected region is its own object, so spikelets the model placed apart
+stay apart even when it painted them the same colour, and `min_pixels` (default 5) drops specks.
+The [clients page](../api/clients/index.md#masks-from-a-picture) has the same call in all three
+languages for both tasks, with the decoder's options.
+
+Those objects have the same `category`, `bbox`, `score`, `area` and `mask` fields as a segmentation
+model's. The decoding is a client-side reading of pixels the model drew: `score` is how closely a
+colour matched, not a confidence, and a fine boundary is never more accurate than the generation. For
+fine leaf and stem separation or spikelet boundaries, [`sprout2`](sprout.md) is trained on the
+annotation and answers the same fields.
 
 ## Parameters
 

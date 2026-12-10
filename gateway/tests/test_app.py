@@ -475,7 +475,7 @@ def test_the_model_page_names_no_model_and_no_parameter_outside_its_presets(
     for name in named:
         assert name in presets, f"{name} left the preset area, so this test is stale"
         assert name not in rest, f"{name} appears outside the preset area"
-    # A parameter is named only as an example writes it: a key. Mask mode calls the client's
+    # A parameter is named only as an example writes it: a key. Decode mask calls the client's
     # `mask_prompt` and `decode_mask`, and those names are not a model's parameter — the page still
     # takes the class list and writes the instruction into whichever declared field it found.
     for name in ("prompt", "confidence_threshold", "imgsz"):
@@ -666,7 +666,7 @@ def test_the_model_page_offers_an_examples_chip_per_known_call(client: TestClien
 
 
 def test_a_picture_model_can_answer_its_masks_as_objects(client: TestClient) -> None:
-    """Mask mode is the one picture answer that carries geometry, and the client does the decoding.
+    """Decode mask is the one picture answer that carries geometry, and the client decodes it.
 
     Nano Banana draws masks into the picture it returns; the client's `mask_prompt` builds an
     instruction whose palette is exact, and `decode_mask` reads those colours back into the same
@@ -683,7 +683,7 @@ def test_a_picture_model_can_answer_its_masks_as_objects(client: TestClient) -> 
     assert 'typeof GlobalWheat?.mask_prompt === "function"' in page
     assert 'typeof GlobalWheat?.decode_mask === "function"' in page
     assert 'check.type = "checkbox";' in page
-    assert "Mask mode" in page
+    assert "Decode mask" in page
     # The instruction is the declared field's value, not a parameter beside it.
     assert 'text.value = problem ? "" : spec.prompt;' in page
     assert "mask_mode" not in page
@@ -716,19 +716,69 @@ def test_mask_mode_replaces_the_prompt_with_a_class_list_the_client_validates(
     """
     page = client.get(PLAY_PATH).text
 
-    assert 'check.setAttribute("aria-label", "Mask mode");' in page
-    assert 'words.textContent = "Mask mode";' in page
+    assert 'check.setAttribute("aria-label", "Decode mask");' in page
+    assert 'words.textContent = "Decode mask";' in page
     assert "the parameter's own label would focus the hidden field instead" in page
     assert 'segmented({name: "task", default: "semantic"}, ["semantic", "instance"])' in page
-    assert 'panel.append(caption("task"), tasks, caption("classes"), classes)' in page
+    assert 'panel.append(caption("task"), tasks, classesCaption, classes)' in page
     assert "text.hidden = state.on;" in page
     assert 'classes.setAttribute("aria-invalid", String(Boolean(problem)));' in page
-    assert "classes.title = problem;" in page
+    assert "classes.title = problem || wording.title;" in page
     assert "spec = GlobalWheat.mask_prompt(list, task);" in page
     assert 'classes.value = MASK_START[tasks.value || "semantic"];' in page
     # The class list is marked rather than silently emptied, and nothing stale is left to send.
     assert 'if (problem) text.dataset.untouched = "1";' in page
     assert "text.value = state.phrase;" in page
+
+
+def test_the_class_field_names_and_suggests_what_the_task_takes(
+    client: TestClient,
+) -> None:
+    """A semantic answer names several classes and an instance answer exactly one.
+
+    The caption, the screen-reader name and the hint follow the task rather than naming one word for
+    both, and switching the task replaces the other task's suggestion — the semantic sentence would
+    otherwise be refused as a comma-separated instance list. A list the reader typed is kept, so the
+    refusal they then see is about what they typed.
+    """
+    page = client.get(PLAY_PATH).text
+
+    for label, name, title in (
+        ("classes", "classes, comma-separated", "the classes to ask for, separated by commas"),
+        ("class", "target class", "one category to separate into instances"),
+    ):
+        assert f'label: "{label}"' in page
+        assert f'name: "{name}"' in page
+        assert f'title: "{title}"' in page
+    # One caption is kept, and `sync` rewrites it with the task's word.
+    assert "const classesCaption = caption(WORDS.semantic.label);" in page
+    assert "classesCaption.textContent = wording.label;" in page
+    assert 'classes.setAttribute("aria-label", wording.name);' in page
+    # A suggestion is replaced when the task changes; a list the reader typed is left to the
+    # validator, which is where its refusal comes from.
+    assert 'const other = task === "instance" ? MASK_START.semantic : MASK_START.instance;' in page
+    assert "if (!classes.value.trim() || classes.value.trim() === other) {" in page
+    assert "classes.value = MASK_START[task];" in page
+
+
+def test_run_refuses_a_class_list_the_client_cannot_decode(client: TestClient) -> None:
+    """A request with no instruction is refused here, not by the server as a missing prompt.
+
+    `mask_prompt` is the validator, and an invalid list leaves the declared field empty by design —
+    so without a guard the server would answer `prompt is required`, which is true of the field and
+    silent about the comma an instance list must not carry. The refusal is said beside Run, in the
+    validator's words, before the handler's first network call.
+    """
+    page = client.get(PLAY_PATH).text
+
+    start = page.index('$("run").addEventListener("click"')
+    handler = page[start:]
+    guard = handler.index("if (maskControls && maskControls.on && maskControls.problem) {")
+    first_call = handler.index("await call(")
+    assert guard < first_call
+    refusal = handler[guard:first_call]
+    assert "return;" in refusal
+    assert '"Decode mask needs a valid class list: " + maskControls.problem' in refusal
 
 
 def test_the_two_mask_chips_are_the_calls_their_cache_entries_hold(client: TestClient) -> None:
@@ -754,7 +804,7 @@ def test_the_two_mask_chips_are_the_calls_their_cache_entries_hold(client: TestC
 def test_a_mask_layer_draws_a_decoded_mask_or_a_prediction_rle(client: TestClient) -> None:
     """One renderer for the two shapes an object's pixels arrive in.
 
-    A prediction carries COCO `rle` and the page decodes it; Mask mode's client returns `mask`
+    A prediction carries COCO `rle` and the page decodes it; Decode mask's client returns `mask`
     already decoded. Both are row-major 0/1 planes, so the same compositor paints them — and an
     object with neither is skipped rather than throwing the rest of the answer away.
     """
@@ -940,8 +990,8 @@ def test_the_model_page_reads_the_image_without_cors(client: TestClient) -> None
 
     An `<img>` carrying `crossorigin` would not load there at all, and the canvas it is drawn on is
     tainted — which is why the page composites the mask through an offscreen canvas and never reads
-    the photograph back. Mask mode reads the one picture it may: the answer's own `data:` file, on a
-    canvas of its own, to find the colours the client was asked to put there.
+    the photograph back. Decode mask reads the one picture it may: the answer's own `data:` file,
+    on a canvas of its own, to find the colours the client was asked to put there.
     """
     page = client.get(PLAY_PATH).text
 
