@@ -37,6 +37,36 @@ const DEFAULT_TIMEOUT = 60; // seconds; a predict route answers 504 long before 
 const GENERATE_TIMEOUT = 180; // seconds; the gateway caps a declared image budget at three minutes
 const DEFAULT_PAGE_SIZE = 100; // the API's own default; its ceiling is 1000
 
+/**
+ * The 31 flat colours a generated instance map may use.
+ *
+ * Each channel takes one of four levels a third of a byte apart, and the entries whose channel
+ * indices sum to an even number are kept, background black excluded. Computed from the rule rather
+ * than written out, so the list and its definition cannot drift.
+ * @type {number[][]}
+ */
+const MASK_PALETTE_31 = [];
+for (let red = 0; red < 4; red += 1) {
+  for (let green = 0; green < 4; green += 1) {
+    for (let blue = 0; blue < 4; blue += 1) {
+      if ((red + green + blue) % 2 || red + green + blue === 0) continue;
+      MASK_PALETTE_31.push([85 * red, 85 * green, 85 * blue]);
+    }
+  }
+}
+
+/**
+ * The colours a GWHS symptom model was trained to paint, by lowercased class name.
+ * @type {Map<string, number[]>}
+ */
+const GWHS_SEMANTIC_RGB = new Map([
+  ["green wheat spikelet", [0, 170, 0]],
+  ["bleached wheat spikelet", [0, 255, 255]],
+  ["black spotted wheat spikelet", [85, 0, 85]],
+  ["brown wheat spikelet", [0, 170, 170]],
+  ["blackened wheat spikelet", [0, 0, 170]],
+]);
+
 /** One refusal, in the API's own terms. */
 class ApiError extends Error {
   /**
@@ -473,6 +503,480 @@ function label_masks(pixels, width, height, classes) {
 }
 
 /**
+ * Build the prompt that asks a generative model for a flat-colour mask, and the palette to decode it.
+ *
+ * The prompt spells every colour out as an exact triplet because a generative model may otherwise
+ * shade it. A semantic mask names each class and paints it with a colour the model can reproduce:
+ * the GWHS canonical five where the request is a subset of them, and the 31-colour lattice
+ * otherwise. An instance mask gets one target and the whole lattice, since every instance is a
+ * different colour. The returned `palette` is what `decode_mask` matches the answer against.
+ * @param {string|string[]} classes For `semantic`, a comma-separated string or an array of names,
+ *   at most nine, unique ignoring case. For `instance`, one target name or a one-element array.
+ * @param {string} [task] `"semantic"` or `"instance"`.
+ * @returns {{task: string, prompt: string, palette: {category: string, rgb: number[]}[]}}
+ * @throws {Error} On an unknown task, an empty or duplicated class, a list where an instance target
+ *   belongs, or more than nine semantic classes.
+ * @example
+ * mask_prompt(["green wheat spikelet", "brown wheat spikelet"]);
+ * // {task: "semantic", prompt: "Generate a pixel-aligned …", palette: [{category: …, rgb: …}]}
+ */
+function mask_prompt(classes, task = "semantic") {
+  if (task !== "semantic" && task !== "instance") {
+    throw new Error(`task must be "semantic" or "instance", not ${task}`);
+  }
+  if (task === "instance") {
+    const target = instance_target(classes);
+    const palette = MASK_PALETTE_31.map((rgb) => ({category: target, rgb: [...rgb]}));
+    const rgbList = MASK_PALETTE_31.map(([red, green, blue]) => `RGB(${red}, ${green}, ${blue})`).join(
+      ", ",
+    );
+    const prompt =
+      `Generate a pixel-aligned instance segmentation map of every visible ${target} in the input image. ` +
+      `Fill all background pixels with flat solid RGB(0, 0, 0). Assign each distinct ${target} instance ` +
+      `a different flat solid color chosen strictly from this RGB list: ${rgbList}. Use exact flat RGB ` +
+      `values only, with no shading, no gradients, no anti-aliasing, and no text. Adjacent or touching ` +
+      `${target} instances must use different RGB values from the list and be separated cleanly without ` +
+      `color blending; preserve exact object silhouettes and positions.`;
+    return {task, prompt, palette};
+  }
+
+  const names = semantic_names(classes);
+  const lowered = names.map((name) => name.toLowerCase());
+  const canonical = lowered.every((name) => GWHS_SEMANTIC_RGB.has(name));
+  const palette = names.map((category, index) => ({
+    category,
+    rgb: canonical ? [...GWHS_SEMANTIC_RGB.get(lowered[index])] : [...MASK_PALETTE_31[index]],
+  }));
+  const clauses = palette.map(
+    ({category, rgb}) =>
+      `every ${category} pixel with flat solid RGB(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`,
+  );
+  const prompt =
+    "Generate a pixel-aligned semantic segmentation map of the input image. " +
+    `Fill ${join_clauses(clauses)}. Fill all other pixels with flat solid RGB(0, 0, 0). ` +
+    "Use exact flat RGB values only, with no shading, no gradients, no anti-aliasing, and no text.";
+  return {task, prompt, palette};
+}
+
+/**
+ * Decode a generated flat-colour segmentation map into object masks.
+ *
+ * The answer's pixels are matched to the palette's exact colours by Euclidean RGB distance; a pixel
+ * within `threshold` of a colour that is not background belongs to it, and its confidence falls
+ * linearly from a perfect match. A semantic mask yields one object per non-empty class, and an
+ * instance mask yields one object per colour after its 8-connected components are found and the
+ * ones below `min_pixels` are dropped, so parts of one instance hidden behind another still merge.
+ * Masks are row-major `Uint8Array`s of 0 and 1 in the shape `rle_decode` returns.
+ * @param {{data: Uint8Array|Uint8ClampedArray, width: number, height: number}} pixels RGB or RGBA
+ *   pixels, row-major; a fourth channel is ignored.
+ * @param {{task: string, palette: {category: string, rgb: number[]}[]}} spec The answer of
+ *   `mask_prompt` for the request this map answers.
+ * @param {object} [options]
+ * @param {number} [options.threshold] The largest RGB distance still counted as a palette colour.
+ * @param {number} [options.min_pixels] The smallest component an instance mask keeps.
+ * @param {number} [options.median] `0`, or an odd side of at least 3 for a median filter applied to
+ *   each channel before matching.
+ * @param {number[]|{width: number, height: number}} [options.size] Resample the answer to this size
+ *   by nearest neighbour; the answer's own size otherwise.
+ * @returns {{category: string, bbox: number[], score: number, area: number,
+ *   mask: {data: Uint8Array, width: number, height: number}}[]} One object per class or instance.
+ * @throws {Error} On malformed pixels, a spec that is not from `mask_prompt`, or an invalid option.
+ */
+function decode_mask(pixels, spec, options = {}) {
+  const {threshold, min_pixels, median, size} = mask_options(options);
+  const {channels, width, height} = pixel_frame(pixels);
+  const palette = mask_palette(spec);
+  const colors = [[0, 0, 0], ...palette.map((entry) => entry.rgb)];
+  const source =
+    median >= 3 ? median_filter(pixels.data, width, height, channels, median) : pixels.data;
+  const stride = median >= 3 ? 3 : channels;
+  const labels = new Uint8Array(width * height);
+  const confidence = new Float32Array(width * height);
+
+  for (let index = 0; index < labels.length; index += 1) {
+    const at = index * stride;
+    const nearest = nearest_color(source[at], source[at + 1], source[at + 2], colors);
+    if (nearest.index === 0 || nearest.distance > threshold) continue;
+    labels[index] = nearest.index;
+    confidence[index] =
+      threshold === 0 ? 1 : Math.max(0, Math.min(1, 1 - nearest.distance / threshold));
+  }
+
+  const [out_width, out_height] = size ?? [width, height];
+  const objects =
+    spec.task === "instance"
+      ? mask_instances(labels, confidence, width, height, palette, min_pixels, out_width, out_height)
+      : mask_semantics(labels, confidence, width, height, palette, out_width, out_height);
+  return objects;
+}
+
+/**
+ * One object per non-empty semantic class, at the requested size.
+ * @param {Uint8Array} labels Class index per pixel, 0 for background.
+ * @param {Float32Array} confidence Match confidence per pixel.
+ * @param {number} width
+ * @param {number} height
+ * @param {{category: string, rgb: number[]}[]} palette
+ * @param {number} out_width
+ * @param {number} out_height
+ * @returns {object[]}
+ */
+function mask_semantics(labels, confidence, width, height, palette, out_width, out_height) {
+  const scaled = out_width === width && out_height === height;
+  const out_labels = scaled ? labels : resize_plane(labels, width, height, out_width, out_height);
+  const out_confidence = scaled
+    ? confidence
+    : resize_plane(confidence, width, height, out_width, out_height);
+  const objects = [];
+  for (let category = 1; category <= palette.length; category += 1) {
+    const data = new Uint8Array(out_width * out_height);
+    let area = 0;
+    let score = 0;
+    for (let index = 0; index < data.length; index += 1) {
+      if (out_labels[index] !== category) continue;
+      data[index] = 1;
+      area += 1;
+      score += out_confidence[index];
+    }
+    if (!area) continue;
+    objects.push({
+      category: palette[category - 1].category,
+      ...mask_geometry(data, out_width, out_height),
+      score: score / area,
+      area,
+      mask: {data, width: out_width, height: out_height},
+    });
+  }
+  return objects;
+}
+
+/**
+ * One object per colour whose 8-connected components survive `min_pixels`.
+ *
+ * Components are found before any resize, because a resize can join or split a silhouette; those
+ * of one colour are then merged, which is what puts a partly occluded instance back together. The
+ * score is the mean confidence over the pixels that survived, and the bbox and area describe the
+ * emitted (possibly resampled) mask, so `area` stays equal to the mask's own pixel count.
+ * @param {Uint8Array} labels Colour index per pixel, 0 for background.
+ * @param {Float32Array} confidence
+ * @param {number} width
+ * @param {number} height
+ * @param {{category: string, rgb: number[]}[]} palette
+ * @param {number} min_pixels
+ * @param {number} out_width
+ * @param {number} out_height
+ * @returns {object[]}
+ */
+function mask_instances(
+  labels,
+  confidence,
+  width,
+  height,
+  palette,
+  min_pixels,
+  out_width,
+  out_height,
+) {
+  const visited = new Uint8Array(width * height);
+  const scaled = out_width === width && out_height === height;
+  const out_confidence = scaled
+    ? confidence
+    : resize_plane(confidence, width, height, out_width, out_height);
+  const objects = [];
+  for (let category = 1; category <= palette.length; category += 1) {
+    const merged = new Uint8Array(width * height);
+    let pixels = 0;
+    for (let start = 0; start < labels.length; start += 1) {
+      if (labels[start] !== category || visited[start]) continue;
+      const queue = [start];
+      visited[start] = 1;
+      let head = 0;
+      const component = [];
+      while (head < queue.length) {
+        const index = queue[head];
+        head += 1;
+        component.push(index);
+        const x = index % width;
+        const y = (index - x) / width;
+        for (let shift_y = -1; shift_y <= 1; shift_y += 1) {
+          const next_y = y + shift_y;
+          if (next_y < 0 || next_y >= height) continue;
+          for (let shift_x = -1; shift_x <= 1; shift_x += 1) {
+            const next_x = x + shift_x;
+            if ((!shift_x && !shift_y) || next_x < 0 || next_x >= width) continue;
+            const next = next_y * width + next_x;
+            if (labels[next] !== category || visited[next]) continue;
+            visited[next] = 1;
+            queue.push(next);
+          }
+        }
+      }
+      if (component.length < min_pixels) continue;
+      for (const index of component) {
+        merged[index] = 1;
+      }
+      pixels += component.length;
+    }
+    if (!pixels) continue;
+    const data = scaled ? merged : resize_plane(merged, width, height, out_width, out_height);
+    const geometry = mask_geometry(data, out_width, out_height);
+    if (!geometry.area) continue; // a downscale can sample between the only surviving pixels
+    let score = 0;
+    for (let i = 0; i < data.length; i += 1) {
+      if (data[i]) score += out_confidence[i];
+    }
+    objects.push({
+      category: palette[category - 1].category,
+      ...geometry,
+      score: score / geometry.area,
+      area: geometry.area,
+      mask: {data, width: out_width, height: out_height},
+    });
+  }
+  return objects;
+}
+
+/**
+ * The bbox and area of a row-major binary mask.
+ * @param {Uint8Array} data 0 or 1 per pixel.
+ * @param {number} width
+ * @param {number} height
+ * @returns {{bbox: number[], area: number}} `[left, top, width, height]`, and the pixel count.
+ */
+function mask_geometry(data, width, height) {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  let area = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (!data[y * width + x]) continue;
+      area += 1;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  return {bbox: [left, top, right - left + 1, bottom - top + 1], area};
+}
+
+/**
+ * Read the palette out of a `mask_prompt` answer.
+ * @param {object} spec
+ * @returns {{category: string, rgb: number[]}[]}
+ */
+function mask_palette(spec) {
+  if (!spec || typeof spec !== "object") throw new TypeError("spec must be {task, palette}");
+  if (spec.task !== "semantic" && spec.task !== "instance") {
+    throw new Error(`spec.task must be "semantic" or "instance", not ${spec.task}`);
+  }
+  if (!Array.isArray(spec.palette) || !spec.palette.length) {
+    throw new Error("spec.palette must be a non-empty array");
+  }
+  return spec.palette.map((entry) => {
+    const rgb = entry?.rgb;
+    if (
+      !Array.isArray(rgb) ||
+      rgb.length !== 3 ||
+      !rgb.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
+    ) {
+      throw new Error(`every palette entry needs three RGB bytes, not ${JSON.stringify(rgb)}`);
+    }
+    return {category: String(entry.category ?? ""), rgb: [...rgb]};
+  });
+}
+
+/**
+ * Validate the decoder's options and normalise a size pair.
+ * @param {object} options
+ * @returns {{threshold: number, min_pixels: number, median: number, size: ?number[]}}
+ */
+function mask_options({threshold = 56, min_pixels = 5, median = 0, size = null} = {}) {
+  if (typeof threshold !== "number" || !Number.isFinite(threshold) || threshold < 0) {
+    throw new Error("threshold must be a number of at least 0");
+  }
+  if (typeof min_pixels !== "number" || !Number.isFinite(min_pixels) || min_pixels < 1) {
+    throw new Error("min_pixels must be a number of at least 1");
+  }
+  if (!(median === 0 || (Number.isInteger(median) && median >= 3 && median % 2 === 1))) {
+    throw new Error("median must be 0 or an odd integer of at least 3");
+  }
+  if (size == null) return {threshold, min_pixels, median, size: null};
+  const pair = Array.isArray(size) ? size : [size.width, size.height];
+  if (pair.length !== 2) throw new Error("size must be [width, height] or {width, height}");
+  const [width, height] = pair.map(Number);
+  if (!(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0)) {
+    throw new Error(`size must be two positive integers, not ${JSON.stringify(size)}`);
+  }
+  return {threshold, min_pixels, median, size: [width, height]};
+}
+
+/**
+ * Check a pixel frame and say how many channels it carries.
+ * @param {{data: Uint8Array|Uint8ClampedArray, width: number, height: number}} pixels
+ * @returns {{channels: number, width: number, height: number}}
+ */
+function pixel_frame(pixels) {
+  if (!pixels || typeof pixels !== "object") {
+    throw new TypeError("pixels must be {data, width, height}");
+  }
+  const {data, width, height} = pixels;
+  if (!(data instanceof Uint8Array || data instanceof Uint8ClampedArray)) {
+    throw new TypeError("pixels.data must be a Uint8Array or Uint8ClampedArray");
+  }
+  if (!(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0)) {
+    throw new Error(`pixels must have a positive width and height, not ${width}x${height}`);
+  }
+  const count = width * height;
+  const channels = data.length === count * 3 ? 3 : data.length === count * 4 ? 4 : 0;
+  if (!channels) {
+    throw new Error(`pixels.data carries ${data.length} bytes for ${width}x${height} RGB or RGBA`);
+  }
+  return {channels, width, height};
+}
+
+/**
+ * The palette entry closest to one RGB pixel.
+ * @param {number} red
+ * @param {number} green
+ * @param {number} blue
+ * @param {number[][]} colors Background first, then the palette.
+ * @returns {{index: number, distance: number}}
+ */
+function nearest_color(red, green, blue, colors) {
+  let index = 0;
+  let squared = Infinity;
+  for (let candidate = 0; candidate < colors.length; candidate += 1) {
+    const [r, g, b] = colors[candidate];
+    const distance = (red - r) ** 2 + (green - g) ** 2 + (blue - b) ** 2;
+    if (distance < squared) {
+      squared = distance;
+      index = candidate;
+    }
+  }
+  return {index, distance: Math.sqrt(squared)};
+}
+
+/**
+ * Apply a median filter to each RGB channel, clamping at the border.
+ * @param {Uint8Array|Uint8ClampedArray} data RGB or RGBA pixels.
+ * @param {number} width
+ * @param {number} height
+ * @param {number} channels
+ * @param {number} side An odd side of at least 3.
+ * @returns {Uint8Array} Three channels, row-major.
+ */
+function median_filter(data, width, height, channels, side) {
+  const radius = (side - 1) / 2;
+  const output = new Uint8Array(width * height * 3);
+  const window = new Uint8Array(side * side);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = (y * width + x) * 3;
+      for (let channel = 0; channel < 3; channel += 1) {
+        let count = 0;
+        for (let shift_y = -radius; shift_y <= radius; shift_y += 1) {
+          const source_y = Math.max(0, Math.min(height - 1, y + shift_y));
+          for (let shift_x = -radius; shift_x <= radius; shift_x += 1) {
+            const source_x = Math.max(0, Math.min(width - 1, x + shift_x));
+            window[count] = data[(source_y * width + source_x) * channels + channel];
+            count += 1;
+          }
+        }
+        output[at + channel] = window.slice(0, count).sort()[count >> 1];
+      }
+    }
+  }
+  return output;
+}
+
+/**
+ * Resample one plane by nearest neighbour.
+ *
+ * Output pixel `x` reads source pixel `floor(x * source / output)`, clamped at the last one, so an
+ * integer scale reproduces exact blocks and the mapping is the same in every language.
+ * @param {Uint8Array|Float32Array} plane Row-major values.
+ * @param {number} width
+ * @param {number} height
+ * @param {number} out_width
+ * @param {number} out_height
+ * @returns {Uint8Array|Float32Array} A new plane of the same kind of values.
+ */
+function resize_plane(plane, width, height, out_width, out_height) {
+  const output = new plane.constructor(out_width * out_height);
+  for (let y = 0; y < out_height; y += 1) {
+    const source_y = Math.min(height - 1, Math.floor((y * height) / out_height));
+    for (let x = 0; x < out_width; x += 1) {
+      const source_x = Math.min(width - 1, Math.floor((x * width) / out_width));
+      output[y * out_width + x] = plane[source_y * width + source_x];
+    }
+  }
+  return output;
+}
+
+/**
+ * One semantic class name per entry, trimmed and unique.
+ * @param {string|string[]} classes
+ * @returns {string[]}
+ */
+function semantic_names(classes) {
+  const list = typeof classes === "string" ? classes.split(",") : classes;
+  if (!Array.isArray(list)) {
+    throw new TypeError("classes must be a comma-separated string or an array of strings");
+  }
+  if (!list.length) throw new Error("at least one semantic class is required");
+  const names = list.map((entry) => {
+    if (typeof entry !== "string") throw new TypeError("each semantic class must be a string");
+    const name = entry.trim();
+    if (!name) throw new Error("a semantic class name cannot be empty");
+    return name;
+  });
+  if (names.length > 9) {
+    throw new Error(`at most 9 semantic classes are supported, not ${names.length}`);
+  }
+  const seen = new Set();
+  for (const name of names) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw new Error(`duplicate semantic class ${name}`);
+    seen.add(key);
+  }
+  return names;
+}
+
+/**
+ * The one target an instance prompt names.
+ * @param {string|string[]} classes
+ * @returns {string}
+ */
+function instance_target(classes) {
+  let target = classes;
+  if (Array.isArray(classes)) {
+    if (classes.length !== 1) throw new Error("instance segmentation takes exactly one target");
+    [target] = classes;
+  }
+  if (typeof target !== "string") throw new TypeError("the instance target must be a string");
+  target = target.trim();
+  if (!target) throw new Error("the instance target cannot be empty");
+  if (target.includes(",")) {
+    throw new Error("instance segmentation takes one target, not a comma-separated list");
+  }
+  return target;
+}
+
+/**
+ * Join clauses as an English list: one, `a and b`, or `a, b, and c`.
+ * @param {string[]} clauses
+ * @returns {string}
+ */
+function join_clauses(clauses) {
+  if (clauses.length === 1) return clauses[0];
+  if (clauses.length === 2) return `${clauses[0]} and ${clauses[1]}`;
+  return `${clauses.slice(0, -1).join(", ")}, and ${clauses[clauses.length - 1]}`;
+}
+
+/**
  * Attach each object's decoded `mask`, in place.
  * @param {object} body A prediction or an image detail, either of which may carry `objects`.
  */
@@ -669,9 +1173,27 @@ async function error(response) {
   return new ApiError(response.status, detail.code ?? fallback, detail.message ?? text.trim());
 }
 
-const api = {ApiError, Client, decode_features, decode_image, label_masks, rle_decode};
+const api = {
+  ApiError,
+  Client,
+  decode_features,
+  decode_image,
+  decode_mask,
+  label_masks,
+  mask_prompt,
+  rle_decode,
+};
 
-export {ApiError, Client, decode_features, decode_image, label_masks, rle_decode};
+export {
+  ApiError,
+  Client,
+  decode_features,
+  decode_image,
+  decode_mask,
+  label_masks,
+  mask_prompt,
+  rle_decode,
+};
 export default api;
 
 // A plain <script> has no import, so the same names are left where the pages that use one decoder

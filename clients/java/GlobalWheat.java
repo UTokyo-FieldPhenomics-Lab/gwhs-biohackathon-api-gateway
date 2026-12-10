@@ -1,10 +1,12 @@
 // Global Wheat API client: one file, then datasets, models, and masks.
 //
 // The API is eight HTTP routes; this file is those eight routes as methods, plus the decoders a
-// result needs before it is usable: a mask, a counting field, and a backbone's feature grid. It carries **no response models**: every answer is the API's own
-// JSON, parsed into a `Map`/`List` tree, so this file cannot disagree with the server about a field
-// it does not restate. Only the routes are named here, and `clients/routes.json` beside this file is
-// what keeps them honest against the gateway's OpenAPI document.
+// result needs before it is usable: a mask, a counting field, a backbone's feature grid, and the
+// prompt/decode pair for a hosted model that answers a segmentation in pixels. It carries **no
+// response models**: every answer is the API's own JSON, parsed into a `Map`/`List` tree, so this
+// file cannot disagree with the server about a field it does not restate. Only the routes are
+// named here, and `clients/routes.json` beside this file is what keeps them honest against the
+// gateway's OpenAPI document.
 //
 // Three things are done for the caller rather than by the caller:
 //
@@ -42,6 +44,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -1172,6 +1175,832 @@ public final class GlobalWheat {
             throw new IllegalArgumentException("a colour must be #rrggbb, got " + colour);
         }
         return Integer.parseInt(text, 16);
+    }
+
+    // -- masks asked for in words -----------------------------------------
+
+    /** The 31 foreground colours a prompt may name: {@code 85 * (i, j, k)}, even sum, no black. */
+    private static final int[][] LATTICE = lattice();
+
+    /**
+     * The GWHS annotation's own five semantic colours, keyed by lowercased class name.
+     *
+     * <p>None of them is on the lattice, and they are the colours the released annotation already
+     * uses, so a semantic prompt naming only these classes publishes them as its palette. A prompt
+     * with any other class falls back to the lattice, whose order is the published palette's own
+     * colour ids.
+     */
+    private static final Map<String, int[]> GWHS_COLOURS = canonicalColours();
+
+    /**
+     * Build the prompt that asks a hosted model for a semantic segmentation map.
+     *
+     * @param classes the categories, comma-separated
+     * @return {@code task}, {@code prompt} and the {@code palette} their colours decode against
+     */
+    public static Map<String, Object> mask_prompt(String classes) {
+        return mask_prompt(classes, "semantic");
+    }
+
+    /**
+     * Build the prompt that asks a hosted model for one mask answer.
+     *
+     * <p>A semantic prompt names several classes and asks for each one's colour; an instance
+     * prompt names the one category whose instances are wanted, and the model picks a distinct
+     * colour from the lattice for each instance it finds.
+     *
+     * @param classes the categories: a comma-separated string, or one category for {@code instance}
+     * @param task {@code semantic} or {@code instance}
+     * @return {@code task}, {@code prompt} and the {@code palette} beside it
+     * @throws IllegalArgumentException if the task, a category or the count is not one this
+     *     contract can name
+     */
+    public static Map<String, Object> mask_prompt(String classes, String task) {
+        boolean instance = instanceTask(task);
+        if (classes == null) {
+            throw new IllegalArgumentException(
+                    "classes must name " + (instance ? "one category" : "at least one category"));
+        }
+        if (instance) {
+            if (classes.indexOf(',') >= 0) {
+                throw new IllegalArgumentException(
+                        "an instance prompt names one category, not a list: " + classes);
+            }
+            return mask_prompt(List.of(classes.trim()), task);
+        }
+        List<String> names = new ArrayList<>();
+        for (String name : classes.split(",", -1)) {
+            names.add(name.trim());
+        }
+        return mask_prompt(names, task);
+    }
+
+    /**
+     * Build the prompt that asks a hosted model for one mask answer.
+     *
+     * @param classes the categories, one entry each
+     * @param task {@code semantic} or {@code instance}
+     * @return {@code task}, {@code prompt} and the {@code palette} beside it
+     * @throws IllegalArgumentException if the task is neither of the two, a category is empty or
+     *     repeated, a semantic prompt names more than nine classes, or an instance prompt does not
+     *     name exactly one
+     */
+    public static Map<String, Object> mask_prompt(List<String> classes, String task) {
+        boolean instance = instanceTask(task);
+        if (classes == null || classes.isEmpty()) {
+            throw new IllegalArgumentException(
+                    instance
+                            ? "an instance prompt names exactly one category"
+                            : "a semantic prompt names at least one category");
+        }
+        List<String> names = new ArrayList<>(classes.size());
+        for (String entry : classes) {
+            String name = entry == null ? "" : entry.trim();
+            if (name.isEmpty()) {
+                throw new IllegalArgumentException("a category must not be empty");
+            }
+            if (instance && name.indexOf(',') >= 0) {
+                throw new IllegalArgumentException(
+                        "an instance prompt names one category, not a list: " + name);
+            }
+            names.add(name);
+        }
+        if (instance) {
+            if (names.size() != 1) {
+                throw new IllegalArgumentException(
+                        "an instance prompt names exactly one category, got " + names.size());
+            }
+            return instancePrompt(names.get(0));
+        }
+        if (names.size() > 9) {
+            throw new IllegalArgumentException(
+                    "a semantic prompt names at most 9 categories, got " + names.size());
+        }
+        Set<String> folded = new HashSet<>();
+        for (String name : names) {
+            if (!folded.add(name.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("the category " + name + " is named twice");
+            }
+        }
+        return semanticPrompt(names);
+    }
+
+    /**
+     * Read the task, which is one of the two masks this contract names.
+     *
+     * @param task {@code semantic} or {@code instance}
+     * @return whether the task is the instance one
+     * @throws IllegalArgumentException for any other task
+     */
+    private static boolean instanceTask(String task) {
+        if ("instance".equals(task)) {
+            return true;
+        }
+        if ("semantic".equals(task)) {
+            return false;
+        }
+        throw new IllegalArgumentException("task must be semantic or instance, not " + task);
+    }
+
+    /**
+     * Write the semantic prompt and the palette its colours decode against.
+     *
+     * @param names the categories, in the order the caller asked for them
+     * @return the prompt and palette
+     */
+    private static Map<String, Object> semanticPrompt(List<String> names) {
+        boolean canonical = true;
+        for (String name : names) {
+            canonical &= GWHS_COLOURS.containsKey(name.toLowerCase(Locale.ROOT));
+        }
+        List<String> clauses = new ArrayList<>(names.size());
+        List<Map<String, Object>> palette = new ArrayList<>(names.size());
+        for (int index = 0; index < names.size(); index++) {
+            String name = names.get(index);
+            int[] colour =
+                    canonical ? GWHS_COLOURS.get(name.toLowerCase(Locale.ROOT)) : LATTICE[index];
+            clauses.add(
+                    "every "
+                            + name
+                            + " pixel with flat solid RGB("
+                            + colour[0]
+                            + ", "
+                            + colour[1]
+                            + ", "
+                            + colour[2]
+                            + ")");
+            palette.add(colourEntry(name, colour));
+        }
+        String prompt =
+                "Generate a pixel-aligned semantic segmentation map of the input image. Fill "
+                        + join(clauses)
+                        + ". Fill all other pixels with flat solid RGB(0, 0, 0). Use exact flat RGB"
+                        + " values only, with no shading, no gradients, no anti-aliasing, and no text.";
+        return promptAnswer("semantic", prompt, palette);
+    }
+
+    /**
+     * Write the instance prompt, whose palette is the whole lattice.
+     *
+     * <p>One category and 31 colours: the model assigns a colour per instance, and the decoder
+     * reads each colour as one instance. The palette names them all the same category because an
+     * instance answer's categories are not distinct classes.
+     *
+     * @param target the one category to segment
+     * @return the prompt and palette
+     */
+    private static Map<String, Object> instancePrompt(String target) {
+        List<Map<String, Object>> palette = new ArrayList<>(LATTICE.length);
+        StringBuilder rgbList = new StringBuilder();
+        for (int[] colour : LATTICE) {
+            if (rgbList.length() > 0) {
+                rgbList.append(", ");
+            }
+            rgbList.append("RGB(")
+                    .append(colour[0])
+                    .append(", ")
+                    .append(colour[1])
+                    .append(", ")
+                    .append(colour[2])
+                    .append(')');
+            palette.add(colourEntry(target, colour));
+        }
+        String prompt =
+                "Generate a pixel-aligned instance segmentation map of every visible "
+                        + target
+                        + " in the input image. Fill all background pixels with flat solid RGB(0, 0,"
+                        + " 0). Assign each distinct "
+                        + target
+                        + " instance a different flat solid color chosen strictly from this RGB"
+                        + " list: "
+                        + rgbList
+                        + ". Use exact flat RGB values only, with no shading, no gradients, no"
+                        + " anti-aliasing, and no text. Adjacent or touching "
+                        + target
+                        + " instances must use different RGB values from the list and be separated"
+                        + " cleanly without color blending; preserve exact object silhouettes and"
+                        + " positions.";
+        return promptAnswer("instance", prompt, palette);
+    }
+
+    /**
+     * Join a prompt's clauses the way a reader would say them.
+     *
+     * @param clauses one clause per category, at least one
+     * @return the clauses as one phrase
+     */
+    private static String join(List<String> clauses) {
+        if (clauses.size() == 1) {
+            return clauses.get(0);
+        }
+        if (clauses.size() == 2) {
+            return clauses.get(0) + " and " + clauses.get(1);
+        }
+        return String.join(", ", clauses.subList(0, clauses.size() - 1))
+                + ", and "
+                + clauses.get(clauses.size() - 1);
+    }
+
+    /** One palette entry: the category a colour belongs to, and the colour itself. */
+    private static Map<String, Object> colourEntry(String category, int[] colour) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("category", category);
+        entry.put("rgb", List.of(colour[0], colour[1], colour[2]));
+        return entry;
+    }
+
+    /** The one shape a prompt answer has: its task, its prompt, and the palette to decode. */
+    private static Map<String, Object> promptAnswer(
+            String task, String prompt, List<Map<String, Object>> palette) {
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("task", task);
+        spec.put("prompt", prompt);
+        spec.put("palette", palette);
+        return spec;
+    }
+
+    /**
+     * Build the lattice: {@code 85 * (i, j, k)} for an even index sum, black excepted.
+     *
+     * @return the 31 triplets, in lexicographic {@code (i, j, k)} order
+     */
+    private static int[][] lattice() {
+        List<int[]> colours = new ArrayList<>(31);
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                for (int k = 0; k < 4; k++) {
+                    if ((i + j + k) % 2 != 0 || (i == 0 && j == 0 && k == 0)) {
+                        continue;
+                    }
+                    colours.add(new int[] {85 * i, 85 * j, 85 * k});
+                }
+            }
+        }
+        return colours.toArray(new int[0][]);
+    }
+
+    /**
+     * The GWHS annotation's five semantic colours, by lowercased class name.
+     *
+     * @return the name-to-triplet map, in the annotation's own class order
+     */
+    private static Map<String, int[]> canonicalColours() {
+        Map<String, int[]> colours = new LinkedHashMap<>();
+        colours.put("green wheat spikelet", new int[] {0, 170, 0});
+        colours.put("bleached wheat spikelet", new int[] {0, 255, 255});
+        colours.put("black spotted wheat spikelet", new int[] {85, 0, 85});
+        colours.put("brown wheat spikelet", new int[] {0, 170, 170});
+        colours.put("blackened wheat spikelet", new int[] {0, 0, 170});
+        return colours;
+    }
+
+    /**
+     * Decode a picture answer into one mask per category.
+     *
+     * @param answer the model's answer, with its {@code image} and, where it edited one, its
+     *     {@code frame}
+     * @param spec the {@link #mask_prompt} that asked for it
+     * @return one {@code category}, {@code bbox}, {@code score}, {@code area} and decoded {@code
+     *     mask} per category found, in palette order
+     * @throws IllegalArgumentException if the answer carries no picture this JDK reads, or the
+     *     spec names no palette
+     */
+    public static List<Map<String, Object>> decode_mask(
+            Map<String, Object> answer, Map<String, Object> spec) {
+        return decode_mask(answer, spec, 56.0, 5, 0);
+    }
+
+    /**
+     * Decode a picture answer into one mask per category.
+     *
+     * @param answer the model's answer
+     * @param spec the {@link #mask_prompt} that asked for it
+     * @param threshold the largest Euclidean RGB distance at which a pixel still belongs to the
+     *     palette colour nearest to it
+     * @param min_pixels the smallest pixel count an instance may have; a smaller component is a
+     *     speck where two colours met
+     * @param median the side of the square median filter, or {@code 0} for none
+     * @return one entry per category found
+     */
+    public static List<Map<String, Object>> decode_mask(
+            Map<String, Object> answer,
+            Map<String, Object> spec,
+            double threshold,
+            int min_pixels,
+            int median) {
+        return decode_mask(answer, spec, threshold, min_pixels, median, null);
+    }
+
+    /**
+     * Decode a picture answer into one mask per category, at a size of the caller's choosing.
+     *
+     * <p>The picture is the model's own, on a canvas of a ratio it could draw; {@code frame} says
+     * where the caller's picture sits on it, and that frame's pixel size is the size the masks come
+     * back at unless {@code size} says otherwise. Labels are resampled nearest, because an averaged
+     * class is a class that was never there.
+     *
+     * @param answer the model's answer
+     * @param spec the {@link #mask_prompt} that asked for it
+     * @param threshold the largest Euclidean RGB distance at which a pixel still belongs to the
+     *     palette colour nearest to it
+     * @param min_pixels the smallest pixel count an instance may have
+     * @param median the side of the square median filter, or {@code 0} for none
+     * @param size {@code {width, height}} to answer at, or {@code null} for the frame's own
+     * @return one entry per category found
+     * @throws IllegalArgumentException if a parameter, the task, the palette or the picture is not
+     *     one this decoder can use
+     */
+    public static List<Map<String, Object>> decode_mask(
+            Map<String, Object> answer,
+            Map<String, Object> spec,
+            double threshold,
+            int min_pixels,
+            int median,
+            int[] size) {
+        if (!(threshold >= 0)) {
+            throw new IllegalArgumentException("threshold must be at or above 0, got " + threshold);
+        }
+        if (min_pixels < 1) {
+            throw new IllegalArgumentException("min_pixels must be at least 1, got " + min_pixels);
+        }
+        if (median != 0 && (median < 3 || median % 2 == 0)) {
+            throw new IllegalArgumentException(
+                    "median must be 0 or an odd side of at least 3, got " + median);
+        }
+        if (size != null && (size.length != 2 || size[0] <= 0 || size[1] <= 0)) {
+            throw new IllegalArgumentException(
+                    "size must be two positive sides, got "
+                            + (size.length == 2 ? size[0] + "x" + size[1] : size.length + " entries"));
+        }
+        Object task = spec == null ? null : spec.get("task");
+        if (!"semantic".equals(task) && !"instance".equals(task)) {
+            throw new IllegalArgumentException(
+                    "spec.task must be semantic or instance, not " + task);
+        }
+
+        List<Map<String, Object>> palette = paletteOf(spec);
+        int[][] colours = coloursOf(palette);
+        BufferedImage picture = pictureImage(answer);
+        int width = picture.getWidth();
+        int height = picture.getHeight();
+        Rgb pixels = Rgb.of(picture);
+        if (median >= 3) {
+            pixels = pixels.median(median);
+        }
+        int[] labels = new int[width * height];
+        double[] confidence = new double[width * height];
+        match(pixels, colours, threshold, labels, confidence);
+
+        int[] target = size != null ? size : frameSize(answer);
+        int outWidth = target != null ? target[0] : width;
+        int outHeight = target != null ? target[1] : height;
+
+        if ("instance".equals(task)) {
+            // Components are found at the model's own resolution: resizing first would let a
+            // nearest resample join two instances that were separate pixels apart.
+            labels = survivors(labels, width, height, min_pixels);
+        }
+        return emit(
+                resizeLabels(labels, width, height, outWidth, outHeight),
+                resizeValues(confidence, width, height, outWidth, outHeight),
+                outWidth,
+                outHeight,
+                palette);
+    }
+
+    /**
+     * Read the answer's picture at the resolution the model produced.
+     *
+     * @param answer the model's answer
+     * @return the decoded picture, cut back to the frame it edits where one was recorded
+     * @throws IllegalArgumentException if the answer carries no image, or bytes this JDK cannot
+     *     read
+     */
+    @SuppressWarnings("unchecked")
+    private static BufferedImage pictureImage(Map<String, Object> answer) {
+        Object image = answer == null ? null : answer.get("image");
+        if (!(image instanceof Map<?, ?>)) {
+            throw new IllegalArgumentException("the answer carries no image to decode");
+        }
+        Map<String, Object> field = (Map<String, Object>) image;
+        byte[] bytes;
+        if (field.get("picture") instanceof byte[] picture) {
+            bytes = picture;
+        } else {
+            bytes = decode_image(field);
+            if (answer.get("frame") instanceof Map<?, ?> frame) {
+                bytes = crop_to_frame(bytes, (Map<String, Object>) frame);
+            }
+        }
+        try {
+            BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (decoded == null) {
+                throw new IllegalArgumentException(
+                        "the answer's picture is not a format this JDK reads");
+            }
+            return decoded;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("cannot read the answer's picture", failure);
+        }
+    }
+
+    /**
+     * The pixel size an answer's frame names, which is the size of the picture it edited.
+     *
+     * @param answer the model's answer
+     * @return {@code {width, height}}, or {@code null} where there is no frame or its size is not
+     *     positive
+     */
+    private static int[] frameSize(Map<String, Object> answer) {
+        if (answer == null || !(answer.get("frame") instanceof Map<?, ?> frame)) {
+            return null;
+        }
+        if (!(frame.get("width") instanceof Number width)
+                || !(frame.get("height") instanceof Number height)) {
+            return null;
+        }
+        int frameWidth = width.intValue();
+        int frameHeight = height.intValue();
+        return frameWidth > 0 && frameHeight > 0 ? new int[] {frameWidth, frameHeight} : null;
+    }
+
+    /**
+     * Read the palette a prompt published.
+     *
+     * @param spec the {@code mask_prompt} answer
+     * @return its entries, each with a {@code category} and an {@code rgb} triplet
+     * @throws IllegalArgumentException where there is no palette or an entry is not one
+     */
+    private static List<Map<String, Object>> paletteOf(Map<String, Object> spec) {
+        Object palette = spec == null ? null : spec.get("palette");
+        if (!(palette instanceof List<?> entries) || entries.isEmpty()) {
+            throw new IllegalArgumentException("spec.palette must name at least one colour");
+        }
+        List<Map<String, Object>> found = new ArrayList<>(entries.size());
+        for (Object entry : entries) {
+            if (!(entry instanceof Map<?, ?>)) {
+                throw new IllegalArgumentException("a palette entry must be an object");
+            }
+            Map<String, Object> colour = object(entry);
+            if (!(colour.get("rgb") instanceof List<?> rgb) || rgb.size() != 3) {
+                throw new IllegalArgumentException("a palette entry needs an rgb triplet");
+            }
+            found.add(colour);
+        }
+        return found;
+    }
+
+    /**
+     * Read a palette's triplets as integers, so a pixel can be compared by value.
+     *
+     * @param palette the {@code mask_prompt} palette
+     * @return one {@code {red, green, blue}} per entry, in palette order
+     */
+    private static int[][] coloursOf(List<Map<String, Object>> palette) {
+        int[][] colours = new int[palette.size()][];
+        for (int index = 0; index < palette.size(); index++) {
+            List<Object> rgb = items(palette.get(index).get("rgb"));
+            colours[index] =
+                    new int[] {
+                        ((Number) rgb.get(0)).intValue(),
+                        ((Number) rgb.get(1)).intValue(),
+                        ((Number) rgb.get(2)).intValue()
+                    };
+        }
+        return colours;
+    }
+
+    /**
+     * Give every pixel the palette colour nearest to it.
+     *
+     * <p>Black is a candidate like any other, so a pixel nearest to black is background, and a
+     * pixel nearest to a colour but further than {@code threshold} is background too. Confidence
+     * is how close it landed: a pixel exactly on the palette is 1, and one at the edge of the
+     * threshold is 0.
+     *
+     * @param picture the picture's channels
+     * @param colours the palette's triplets
+     * @param threshold the largest distance at which a colour is still that class
+     * @param labels filled with {@code 0} for background and {@code k} for palette entry {@code
+     *     k - 1}
+     * @param confidence filled with each pixel's confidence
+     */
+    private static void match(
+            Rgb picture, int[][] colours, double threshold, int[] labels, double[] confidence) {
+        for (int pixel = 0; pixel < labels.length; pixel++) {
+            int red = picture.red[pixel] & 0xff;
+            int green = picture.green[pixel] & 0xff;
+            int blue = picture.blue[pixel] & 0xff;
+            int nearest = 0;
+            double best = square(red, green, blue, 0, 0, 0);
+            for (int index = 0; index < colours.length; index++) {
+                int[] colour = colours[index];
+                double distance = square(red, green, blue, colour[0], colour[1], colour[2]);
+                if (distance < best) {
+                    best = distance;
+                    nearest = index + 1;
+                }
+            }
+            if (nearest == 0) {
+                continue;
+            }
+            double distance = Math.sqrt(best);
+            if (distance > threshold) {
+                continue;
+            }
+            labels[pixel] = nearest;
+            confidence[pixel] =
+                    threshold == 0
+                            ? 1.0
+                            : Math.min(1.0, Math.max(0.0, 1.0 - distance / threshold));
+        }
+    }
+
+    /** The squared Euclidean distance between two RGB colours. */
+    private static double square(
+            int red, int green, int blue, int otherRed, int otherGreen, int otherBlue) {
+        double dr = red - otherRed;
+        double dg = green - otherGreen;
+        double db = blue - otherBlue;
+        return dr * dr + dg * dg + db * db;
+    }
+
+    /**
+     * Keep only the pixels of an 8-connected component large enough to be an instance.
+     *
+     * <p>A model draws specks where two colour regions meet, and a component below {@code
+     * min_pixels} is one of those rather than an object. Every surviving pixel keeps its colour,
+     * so the parts of one instance that an occluder splits stay the one instance they came from.
+     *
+     * @param labels one label per pixel, {@code 0} for background
+     * @param width the label grid's width
+     * @param height its height
+     * @param minPixels the smallest pixel count an instance may have
+     * @return the labels with every small component cleared to background
+     */
+    private static int[] survivors(int[] labels, int width, int height, int minPixels) {
+        int[] kept = new int[labels.length];
+        boolean[] visited = new boolean[labels.length];
+        int[] component = new int[labels.length];
+        for (int start = 0; start < labels.length; start++) {
+            if (labels[start] == 0 || visited[start]) {
+                continue;
+            }
+            int colour = labels[start];
+            int head = 0;
+            int tail = 0;
+            component[tail++] = start;
+            visited[start] = true;
+            while (head < tail) {
+                int pixel = component[head++];
+                int x = pixel % width;
+                int y = pixel / width;
+                for (int row = -1; row <= 1; row++) {
+                    int nextY = y + row;
+                    if (nextY < 0 || nextY >= height) {
+                        continue;
+                    }
+                    for (int column = -1; column <= 1; column++) {
+                        int nextX = x + column;
+                        if (nextX < 0 || nextX >= width) {
+                            continue;
+                        }
+                        int neighbour = nextY * width + nextX;
+                        if (visited[neighbour] || labels[neighbour] != colour) {
+                            continue;
+                        }
+                        visited[neighbour] = true;
+                        component[tail++] = neighbour;
+                    }
+                }
+            }
+            if (tail < minPixels) {
+                continue;
+            }
+            for (int index = 0; index < tail; index++) {
+                kept[component[index]] = colour;
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * Read one answer's labels back as this contract's mask entries.
+     *
+     * @param labels one label per pixel, {@code 0} for background and {@code k} for palette entry
+     *     {@code k - 1}
+     * @param confidence the confidence of each pixel's label
+     * @param width the label grid's width
+     * @param height its height
+     * @param palette the {@code mask_prompt} palette
+     * @return one entry per label present, in palette order
+     */
+    private static List<Map<String, Object>> emit(
+            int[] labels,
+            double[] confidence,
+            int width,
+            int height,
+            List<Map<String, Object>> palette) {
+        List<Map<String, Object>> found = new ArrayList<>();
+        for (int k = 1; k <= palette.size(); k++) {
+            boolean[] data = new boolean[labels.length];
+            int left = width;
+            int top = height;
+            int right = -1;
+            int bottom = -1;
+            double total = 0;
+            int area = 0;
+            for (int pixel = 0; pixel < labels.length; pixel++) {
+                if (labels[pixel] != k) {
+                    continue;
+                }
+                data[pixel] = true;
+                int x = pixel % width;
+                int y = pixel / width;
+                left = Math.min(left, x);
+                top = Math.min(top, y);
+                right = Math.max(right, x);
+                bottom = Math.max(bottom, y);
+                total += confidence[pixel];
+                area++;
+            }
+            if (area == 0) {
+                continue;
+            }
+            Object category = palette.get(k - 1).get("category");
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("category", category == null ? "" : String.valueOf(category));
+            entry.put(
+                    "bbox",
+                    List.of(
+                            (double) left,
+                            (double) top,
+                            (double) (right - left + 1),
+                            (double) (bottom - top + 1)));
+            entry.put("score", total / area);
+            entry.put("area", area);
+            entry.put("mask", new Mask(width, height, data));
+            found.add(entry);
+        }
+        return found;
+    }
+
+    /**
+     * Resample a label grid to another size, nearest neighbour.
+     *
+     * <p>Nearest is the only honest resampling of a label: an averaged class is a class that was
+     * never there.
+     *
+     * @param labels one label per pixel
+     * @param width the grid's width
+     * @param height its height
+     * @param targetWidth the width to answer at
+     * @param targetHeight the height to answer at
+     * @return the resampled grid, or the same array where the size already matches
+     */
+    private static int[] resizeLabels(
+            int[] labels, int width, int height, int targetWidth, int targetHeight) {
+        if (width == targetWidth && height == targetHeight) {
+            return labels;
+        }
+        int[] columns = nearest(width, targetWidth);
+        int[] rows = nearest(height, targetHeight);
+        int[] resized = new int[targetWidth * targetHeight];
+        for (int y = 0; y < targetHeight; y++) {
+            int source = rows[y] * width;
+            int target = y * targetWidth;
+            for (int x = 0; x < targetWidth; x++) {
+                resized[target + x] = labels[source + columns[x]];
+            }
+        }
+        return resized;
+    }
+
+    /**
+     * Resample a per-pixel value grid to another size, nearest neighbour.
+     *
+     * @param values one value per pixel
+     * @param width the grid's width
+     * @param height its height
+     * @param targetWidth the width to answer at
+     * @param targetHeight the height to answer at
+     * @return the resampled grid, or the same array where the size already matches
+     */
+    private static double[] resizeValues(
+            double[] values, int width, int height, int targetWidth, int targetHeight) {
+        if (width == targetWidth && height == targetHeight) {
+            return values;
+        }
+        int[] columns = nearest(width, targetWidth);
+        int[] rows = nearest(height, targetHeight);
+        double[] resized = new double[targetWidth * targetHeight];
+        for (int y = 0; y < targetHeight; y++) {
+            int source = rows[y] * width;
+            int target = y * targetWidth;
+            for (int x = 0; x < targetWidth; x++) {
+                resized[target + x] = values[source + columns[x]];
+            }
+        }
+        return resized;
+    }
+
+    /**
+     * The source index of every target position, nearest neighbour.
+     *
+     * @param source the source length
+     * @param target the target length
+     * @return one source index per target position
+     */
+    private static int[] nearest(int source, int target) {
+        int[] mapping = new int[target];
+        for (int index = 0; index < target; index++) {
+            mapping[index] = (int) ((long) index * source / target);
+        }
+        return mapping;
+    }
+
+    /** One picture's three channels, one byte per pixel, row-major. */
+    private static final class Rgb {
+        private final int width;
+        private final int height;
+        private final byte[] red;
+        private final byte[] green;
+        private final byte[] blue;
+
+        private Rgb(int width, int height, byte[] red, byte[] green, byte[] blue) {
+            this.width = width;
+            this.height = height;
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+        }
+
+        /**
+         * Split a decoded picture into its three channels.
+         *
+         * @param image the picture
+         * @return its channels, at the picture's own size
+         */
+        private static Rgb of(BufferedImage image) {
+            int width = image.getWidth();
+            int height = image.getHeight();
+            int[] argb = image.getRGB(0, 0, width, height, null, 0, width);
+            byte[] red = new byte[argb.length];
+            byte[] green = new byte[argb.length];
+            byte[] blue = new byte[argb.length];
+            for (int pixel = 0; pixel < argb.length; pixel++) {
+                red[pixel] = (byte) (argb[pixel] >> 16);
+                green[pixel] = (byte) (argb[pixel] >> 8);
+                blue[pixel] = (byte) argb[pixel];
+            }
+            return new Rgb(width, height, red, green, blue);
+        }
+
+        /**
+         * Median-filter each channel over a square window, clamping at the edges.
+         *
+         * <p>Clamping repeats the edge pixel, so the window is always the full square; a side of
+         * 3 removes the isolated single pixels a model draws where one colour meets another
+         * without moving the boundary between two large regions.
+         *
+         * @param side the square's side, odd and at least 3
+         * @return the filtered channels
+         */
+        private Rgb median(int side) {
+            int radius = side / 2;
+            int cells = side * side;
+            int middle = cells / 2;
+            int[] reds = new int[cells];
+            int[] greens = new int[cells];
+            int[] blues = new int[cells];
+            byte[] filteredRed = new byte[width * height];
+            byte[] filteredGreen = new byte[width * height];
+            byte[] filteredBlue = new byte[width * height];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    int at = 0;
+                    for (int row = -radius; row <= radius; row++) {
+                        int sourceY = Math.min(height - 1, Math.max(0, y + row));
+                        for (int column = -radius; column <= radius; column++) {
+                            int sourceX = Math.min(width - 1, Math.max(0, x + column));
+                            int pixel = sourceY * width + sourceX;
+                            reds[at] = red[pixel] & 0xff;
+                            greens[at] = green[pixel] & 0xff;
+                            blues[at] = blue[pixel] & 0xff;
+                            at++;
+                        }
+                    }
+                    Arrays.sort(reds);
+                    Arrays.sort(greens);
+                    Arrays.sort(blues);
+                    int pixel = y * width + x;
+                    filteredRed[pixel] = (byte) reds[middle];
+                    filteredGreen[pixel] = (byte) greens[middle];
+                    filteredBlue[pixel] = (byte) blues[middle];
+                }
+            }
+            return new Rgb(width, height, filteredRed, filteredGreen, filteredBlue);
+        }
     }
 
     /**

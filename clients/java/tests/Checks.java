@@ -19,6 +19,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,26 @@ public final class Checks {
     private static final List<String> seen = new ArrayList<>();
     private static byte[] lastUpload;
     private static int failures;
+
+    /** The 31 foreground colours of the published lattice, in colour-id order. */
+    private static final int[][] LATTICE = {
+        {0, 0, 170}, {0, 85, 85}, {0, 85, 255}, {0, 170, 0}, {0, 170, 170},
+        {0, 255, 85}, {0, 255, 255}, {85, 0, 85}, {85, 0, 255}, {85, 85, 0},
+        {85, 85, 170}, {85, 170, 85}, {85, 170, 255}, {85, 255, 0}, {85, 255, 170},
+        {170, 0, 0}, {170, 0, 170}, {170, 85, 85}, {170, 85, 255}, {170, 170, 0},
+        {170, 170, 170}, {170, 255, 85}, {170, 255, 255}, {255, 0, 85}, {255, 0, 255},
+        {255, 85, 0}, {255, 85, 170}, {255, 170, 85}, {255, 170, 255}, {255, 255, 0},
+        {255, 255, 170}
+    };
+
+    /** The GWHS annotation's five semantic classes, and each colour as the prompt writes it. */
+    private static final String[][] GWHS_COLOURS = {
+        {"green wheat spikelet", "0, 170, 0"},
+        {"bleached wheat spikelet", "0, 255, 255"},
+        {"black spotted wheat spikelet", "85, 0, 85"},
+        {"brown wheat spikelet", "0, 170, 170"},
+        {"blackened wheat spikelet", "0, 0, 170"}
+    };
 
     public static void main(String[] args) throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -254,6 +275,23 @@ public final class Checks {
 
             check("a recorded mask decodes to its area", recordedArea());
             check("a palette splits into one mask per class", palette());
+            check("a semantic prompt names its one class", semanticPromptOne());
+            check("a semantic prompt joins two classes", semanticPromptTwo());
+            check("a semantic prompt joins three classes", semanticPromptThree());
+            check("a prompt falls back to the lattice for a mixed list", promptFallback());
+            check("an instance prompt names the whole lattice", instancePromptText());
+            check("the lattice is the published 31 colours", latticePalette());
+            check("the GWHS classes keep their own colours", gwhsColours());
+            check("a prompt refuses what it cannot name", invalidPrompts());
+            check("a semantic answer decodes to one mask per class", semanticDecode());
+            check("confidence stops at the threshold", thresholdConfidence());
+            check("instance components merge and specks drop", instanceDecode());
+            check("a diagonal pair is one 8-connected component", diagonalComponent());
+            check("a median removes single-pixel noise", medianFilter());
+            check("a frame sets the answer's size", frameTarget());
+            check("a frame is cut back before decoding", frameCrop());
+            check("an explicit size resamples nearest", sizedDecode());
+            check("decode refuses an unusable parameter", invalidDecodeParameters());
             check("json round trips", json());
         } finally {
             server.stop(0);
@@ -429,6 +467,425 @@ public final class Checks {
         String text = "{\"a\":[1,2.5,\"x\",true,null],\"b\":{}}";
         String again = GlobalWheat.Json.write(GlobalWheat.Json.parse(text));
         return again.equals("{\"a\":[1,2.5,\"x\",true,null],\"b\":{}}");
+    }
+
+    // -- prompts asked for in words ---------------------------------------
+
+    /** One GWHS class: the annotation's own colour, and the exact single-clause prompt. */
+    private static boolean semanticPromptOne() {
+        Map<String, Object> spec = GlobalWheat.mask_prompt("green wheat spikelet");
+        String expected =
+                "Generate a pixel-aligned semantic segmentation map of the input image. Fill every"
+                        + " green wheat spikelet pixel with flat solid RGB(0, 170, 0). Fill all other"
+                        + " pixels with flat solid RGB(0, 0, 0). Use exact flat RGB values only, with"
+                        + " no shading, no gradients, no anti-aliasing, and no text.";
+        List<Map<String, Object>> palette = palette(spec);
+        return "semantic".equals(spec.get("task"))
+                && expected.equals(spec.get("prompt"))
+                && palette.size() == 1
+                && "green wheat spikelet".equals(palette.get(0).get("category"))
+                && Arrays.equals(triplet(palette.get(0)), new int[] {0, 170, 0});
+    }
+
+    /** Two classes joined by "and", in the order the caller named them. */
+    private static boolean semanticPromptTwo() {
+        Map<String, Object> spec =
+                GlobalWheat.mask_prompt("green wheat spikelet, bleached wheat spikelet");
+        String expected =
+                "Generate a pixel-aligned semantic segmentation map of the input image. Fill every"
+                        + " green wheat spikelet pixel with flat solid RGB(0, 170, 0) and every"
+                        + " bleached wheat spikelet pixel with flat solid RGB(0, 255, 255). Fill all"
+                        + " other pixels with flat solid RGB(0, 0, 0). Use exact flat RGB values only,"
+                        + " with no shading, no gradients, no anti-aliasing, and no text.";
+        return expected.equals(spec.get("prompt")) && palette(spec).size() == 2;
+    }
+
+    /** Three classes take the serial comma, so a clause never runs into the next. */
+    private static boolean semanticPromptThree() {
+        Map<String, Object> spec =
+                GlobalWheat.mask_prompt(
+                        "green wheat spikelet, bleached wheat spikelet, black spotted wheat spikelet");
+        String expected =
+                "Generate a pixel-aligned semantic segmentation map of the input image. Fill every"
+                        + " green wheat spikelet pixel with flat solid RGB(0, 170, 0), every bleached"
+                        + " wheat spikelet pixel with flat solid RGB(0, 255, 255), and every black"
+                        + " spotted wheat spikelet pixel with flat solid RGB(85, 0, 85). Fill all"
+                        + " other pixels with flat solid RGB(0, 0, 0). Use exact flat RGB values only,"
+                        + " with no shading, no gradients, no anti-aliasing, and no text.";
+        List<Map<String, Object>> palette = palette(spec);
+        return expected.equals(spec.get("prompt"))
+                && palette.size() == 3
+                && Arrays.equals(triplet(palette.get(2)), new int[] {85, 0, 85});
+    }
+
+    /**
+     * The GWHS colours are all or nothing: one class outside the five drops the whole palette to
+     * the lattice, so two prompts never disagree about a class's colour.
+     */
+    private static boolean promptFallback() {
+        List<Map<String, Object>> palette =
+                palette(GlobalWheat.mask_prompt("green wheat spikelet, stem"));
+        return palette.size() == 2
+                && Arrays.equals(triplet(palette.get(0)), new int[] {0, 0, 170})
+                && Arrays.equals(triplet(palette.get(1)), new int[] {0, 85, 85})
+                && Arrays.equals(
+                        triplet(palette(GlobalWheat.mask_prompt("leaf, stem")).get(1)),
+                        new int[] {0, 85, 85});
+    }
+
+    /** One category, all 31 colours, and the exact list the prompt reads out. */
+    private static boolean instancePromptText() {
+        Map<String, Object> spec = GlobalWheat.mask_prompt("wheat head", "instance");
+        StringBuilder list = new StringBuilder();
+        for (int[] colour : LATTICE) {
+            if (list.length() > 0) {
+                list.append(", ");
+            }
+            list.append("RGB(")
+                    .append(colour[0])
+                    .append(", ")
+                    .append(colour[1])
+                    .append(", ")
+                    .append(colour[2])
+                    .append(')');
+        }
+        String expected =
+                "Generate a pixel-aligned instance segmentation map of every visible wheat head"
+                        + " in the input image. Fill all background pixels with flat solid RGB(0, 0,"
+                        + " 0). Assign each distinct wheat head instance a different flat solid"
+                        + " color chosen strictly from this RGB list: "
+                        + list
+                        + ". Use exact flat RGB values only, with no shading, no gradients, no"
+                        + " anti-aliasing, and no text. Adjacent or touching wheat head instances"
+                        + " must use different RGB values from the list and be separated cleanly"
+                        + " without color blending; preserve exact object silhouettes and positions.";
+        return "instance".equals(spec.get("task"))
+                && expected.equals(spec.get("prompt"))
+                && "wheat head".equals(palette(spec).get(0).get("category"));
+    }
+
+    /** The prompt's palette is the published 31-colour lattice, in colour-id order. */
+    private static boolean latticePalette() {
+        List<Map<String, Object>> palette =
+                palette(GlobalWheat.mask_prompt("wheat head", "instance"));
+        if (palette.size() != LATTICE.length || palette.size() != 31) {
+            return false;
+        }
+        for (int index = 0; index < LATTICE.length; index++) {
+            if (!Arrays.equals(triplet(palette.get(index)), LATTICE[index])
+                    || !"wheat head".equals(palette.get(index).get("category"))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Every GWHS class keeps its colour, and a differently cased name is the same class. */
+    private static boolean gwhsColours() {
+        for (String[] entry : GWHS_COLOURS) {
+            Map<String, Object> spec = GlobalWheat.mask_prompt(entry[0]);
+            List<Map<String, Object>> palette = palette(spec);
+            if (palette.size() != 1
+                    || !entry[0].equals(palette.get(0).get("category"))
+                    || !((String) spec.get("prompt")).contains("RGB(" + entry[1] + ")")) {
+                return false;
+            }
+        }
+        Map<String, Object> folded = GlobalWheat.mask_prompt("Green Wheat Spikelet");
+        return Arrays.equals(triplet(palette(folded).get(0)), new int[] {0, 170, 0})
+                && "Green Wheat Spikelet".equals(palette(folded).get(0).get("category"));
+    }
+
+    /** Empty, repeated, too many, or a task this contract does not have is refused, not guessed. */
+    private static boolean invalidPrompts() {
+        return refused(() -> GlobalWheat.mask_prompt("wheat head", "panoptic"))
+                && refused(() -> GlobalWheat.mask_prompt(""))
+                && refused(() -> GlobalWheat.mask_prompt("   "))
+                && refused(() -> GlobalWheat.mask_prompt("wheat head, "))
+                && refused(() -> GlobalWheat.mask_prompt("wheat head,,leaf"))
+                && refused(() -> GlobalWheat.mask_prompt("leaf, Leaf"))
+                && refused(() -> GlobalWheat.mask_prompt("a,b,c,d,e,f,g,h,i,j"))
+                && refused(() -> GlobalWheat.mask_prompt("a,b", "instance"))
+                && refused(() -> GlobalWheat.mask_prompt(List.of("a", "b"), "instance"))
+                && refused(() -> GlobalWheat.mask_prompt(List.<String>of(), "semantic"))
+                && refused(() -> GlobalWheat.mask_prompt((String) null));
+    }
+
+    // -- decoding a mask answer -------------------------------------------
+
+    /** Two classes, exact colours: areas, boxes, scores and decoded masks all agree. */
+    private static boolean semanticDecode() throws IOException {
+        int[] pixels = new int[6 * 4];
+        paint(pixels, 6, 0, 0, 3, 2, rgb(0, 170, 0));
+        paint(pixels, 6, 3, 0, 3, 1, rgb(0, 255, 255));
+        Map<String, Object> spec =
+                GlobalWheat.mask_prompt("green wheat spikelet, bleached wheat spikelet");
+        List<Map<String, Object>> found = GlobalWheat.decode_mask(pictured(6, 4, pixels), spec);
+        if (found.size() != 2) {
+            return false;
+        }
+        GlobalWheat.Mask green = (GlobalWheat.Mask) found.get(0).get("mask");
+        GlobalWheat.Mask bleached = (GlobalWheat.Mask) found.get(1).get("mask");
+        return "green wheat spikelet".equals(found.get(0).get("category"))
+                && area(found.get(0)) == 6
+                && boxes(found.get(0), 0, 0, 3, 2)
+                && Math.abs(score(found.get(0)) - 1.0) < 1e-12
+                && green.width == 6
+                && green.height == 4
+                && green.count() == 6
+                && green.data[0]
+                && !green.data[3]
+                && "bleached wheat spikelet".equals(found.get(1).get("category"))
+                && area(found.get(1)) == 3
+                && boxes(found.get(1), 3, 0, 3, 1)
+                && bleached.count() == 3;
+    }
+
+    /** A pixel near a colour scores below 1; past the threshold it is background; 0 is exact. */
+    private static boolean thresholdConfidence() throws IOException {
+        Map<String, Object> answer =
+                pictured(3, 1, new int[] {rgb(0, 0, 200), rgb(0, 0, 40), rgb(0, 0, 250)});
+        Map<String, Object> spec = GlobalWheat.mask_prompt("leaf");
+        List<Map<String, Object>> near = GlobalWheat.decode_mask(answer, spec);
+        List<Map<String, Object>> far = GlobalWheat.decode_mask(answer, spec, 100.0, 5, 0);
+        List<Map<String, Object>> exact = GlobalWheat.decode_mask(answer, spec, 0.0, 5, 0);
+        return near.size() == 1
+                && area(near.get(0)) == 1
+                && Math.abs(score(near.get(0)) - (1.0 - 30.0 / 56.0)) < 1e-12
+                && far.size() == 1
+                && area(far.get(0)) == 2
+                && Math.abs(score(far.get(0)) - 0.45) < 1e-12
+                && exact.isEmpty();
+    }
+
+    /**
+     * Two components of one colour are one instance, because a leaf between them is an occluder
+     * rather than an edge; a component smaller than {@code min_pixels} is a speck and drops.
+     */
+    private static boolean instanceDecode() throws IOException {
+        int[] pixels = new int[10 * 4];
+        paint(pixels, 10, 0, 0, 2, 4, rgb(0, 0, 170));
+        paint(pixels, 10, 4, 0, 2, 4, rgb(0, 0, 170));
+        paint(pixels, 10, 7, 0, 3, 1, rgb(0, 85, 85));
+        paint(pixels, 10, 7, 1, 2, 1, rgb(0, 85, 85));
+        paint(pixels, 10, 7, 3, 3, 1, rgb(0, 85, 85));
+        Map<String, Object> spec = GlobalWheat.mask_prompt("wheat head", "instance");
+        List<Map<String, Object>> found =
+                GlobalWheat.decode_mask(pictured(10, 4, pixels), spec);
+        if (found.size() != 2) {
+            return false;
+        }
+        GlobalWheat.Mask merged = (GlobalWheat.Mask) found.get(0).get("mask");
+        GlobalWheat.Mask speck = (GlobalWheat.Mask) found.get(1).get("mask");
+        return "wheat head".equals(found.get(0).get("category"))
+                && area(found.get(0)) == 16
+                && boxes(found.get(0), 0, 0, 6, 4)
+                && merged.count() == 16
+                && !merged.data[2]
+                && area(found.get(1)) == 5
+                && boxes(found.get(1), 7, 0, 3, 2)
+                && speck.count() == 5
+                && !speck.data[3 * 10 + 7];
+    }
+
+    /**
+     * An instance answer's components are 8-connected: two pixels meeting at a corner are one
+     * body, so a diagonal pair of exactly {@code min_pixels} survives as one instance.
+     */
+    private static boolean diagonalComponent() throws IOException {
+        int[] pixels = new int[3 * 3];
+        pixels[0] = rgb(0, 0, 170);
+        pixels[4] = rgb(0, 0, 170);
+        Map<String, Object> spec = GlobalWheat.mask_prompt("head", "instance");
+        List<Map<String, Object>> found =
+                GlobalWheat.decode_mask(pictured(3, 3, pixels), spec, 56.0, 2, 0);
+        return found.size() == 1
+                && area(found.get(0)) == 2
+                && boxes(found.get(0), 0, 0, 2, 2);
+    }
+
+    /** A one-pixel hole in one class is noise; a 3x3 median closes it and moves nothing. */
+    private static boolean medianFilter() throws IOException {
+        int[] pixels = new int[25];
+        Arrays.fill(pixels, rgb(0, 0, 170));
+        pixels[2 * 5 + 2] = rgb(0, 0, 0);
+        Map<String, Object> answer = pictured(5, 5, pixels);
+        Map<String, Object> spec = GlobalWheat.mask_prompt("leaf");
+        List<Map<String, Object>> raw = GlobalWheat.decode_mask(answer, spec);
+        List<Map<String, Object>> filtered = GlobalWheat.decode_mask(answer, spec, 56.0, 5, 3);
+        GlobalWheat.Mask hole = (GlobalWheat.Mask) raw.get(0).get("mask");
+        GlobalWheat.Mask closed = (GlobalWheat.Mask) filtered.get(0).get("mask");
+        return raw.size() == 1
+                && area(raw.get(0)) == 24
+                && !hole.data[12]
+                && filtered.size() == 1
+                && area(filtered.get(0)) == 25
+                && closed.data[12];
+    }
+
+    /** The frame's pixel size is what the masks come back at, resampled nearest. */
+    private static boolean frameTarget() throws IOException {
+        Map<String, Object> answer =
+                pictured(2, 1, new int[] {rgb(0, 170, 0), rgb(0, 255, 255)});
+        answer.put("frame", frame(8, 4, 0.0, 0.0, 1.0, 1.0));
+        Map<String, Object> spec =
+                GlobalWheat.mask_prompt("green wheat spikelet, bleached wheat spikelet");
+        List<Map<String, Object>> found = GlobalWheat.decode_mask(answer, spec);
+        if (found.size() != 2) {
+            return false;
+        }
+        GlobalWheat.Mask green = (GlobalWheat.Mask) found.get(0).get("mask");
+        GlobalWheat.Mask bleached = (GlobalWheat.Mask) found.get(1).get("mask");
+        return green.width == 8
+                && green.height == 4
+                && green.count() == 16
+                && bleached.count() == 16
+                && boxes(found.get(0), 0, 0, 4, 4)
+                && boxes(found.get(1), 4, 0, 4, 4);
+    }
+
+    /** The picture is cut back to the frame before anything is labelled. */
+    private static boolean frameCrop() throws IOException {
+        int[] pixels = {
+            rgb(0, 170, 0), rgb(0, 170, 0), rgb(0, 255, 255), rgb(0, 255, 255),
+            rgb(0, 170, 0), rgb(0, 170, 0), rgb(0, 255, 255), rgb(0, 255, 255)
+        };
+        Map<String, Object> answer = pictured(4, 2, pixels);
+        answer.put("frame", frame(8, 4, 0.0, 0.0, 0.5, 1.0));
+        Map<String, Object> spec =
+                GlobalWheat.mask_prompt("green wheat spikelet, bleached wheat spikelet");
+        List<Map<String, Object>> found = GlobalWheat.decode_mask(answer, spec);
+        // The crop keeps the left half — green only — and nearest then fills 8x4 with it.
+        return found.size() == 1
+                && "green wheat spikelet".equals(found.get(0).get("category"))
+                && area(found.get(0)) == 32
+                && ((GlobalWheat.Mask) found.get(0).get("mask")).width == 8;
+    }
+
+    /** An explicit size wins over the frame, and halves a 4x2 picture to 3x2 by nearest. */
+    private static boolean sizedDecode() throws IOException {
+        int[] pixels = {
+            rgb(0, 170, 0), rgb(0, 170, 0), rgb(0, 255, 255), rgb(0, 255, 255),
+            rgb(0, 170, 0), rgb(0, 170, 0), rgb(0, 255, 255), rgb(0, 255, 255)
+        };
+        Map<String, Object> spec =
+                GlobalWheat.mask_prompt("green wheat spikelet, bleached wheat spikelet");
+        List<Map<String, Object>> found =
+                GlobalWheat.decode_mask(pictured(4, 2, pixels), spec, 56.0, 5, 0, new int[] {3, 2});
+        return found.size() == 2
+                && area(found.get(0)) == 4
+                && boxes(found.get(0), 0, 0, 2, 2)
+                && area(found.get(1)) == 2
+                && boxes(found.get(1), 2, 0, 1, 2);
+    }
+
+    /** A parameter this decoder cannot honour is refused with a reason, not rounded. */
+    private static boolean invalidDecodeParameters() throws IOException {
+        Map<String, Object> answer = pictured(1, 1, new int[] {rgb(0, 170, 0)});
+        Map<String, Object> spec = GlobalWheat.mask_prompt("leaf");
+        return refused(() -> GlobalWheat.decode_mask(answer, spec, -1, 5, 0))
+                && refused(() -> GlobalWheat.decode_mask(answer, spec, 56, 0, 0))
+                && refused(() -> GlobalWheat.decode_mask(answer, spec, 56, 5, 2))
+                && refused(() -> GlobalWheat.decode_mask(answer, spec, 56, 5, 4))
+                && refused(() -> GlobalWheat.decode_mask(answer, spec, 56, 5, 0, new int[] {1}))
+                && refused(
+                        () -> GlobalWheat.decode_mask(answer, spec, 56, 5, 0, new int[] {0, 4}))
+                && refused(
+                        () ->
+                                GlobalWheat.decode_mask(
+                                        answer, Map.<String, Object>of("task", "panoptic")))
+                && refused(
+                        () ->
+                                GlobalWheat.decode_mask(
+                                        answer, Map.<String, Object>of("task", "semantic")))
+                && refused(() -> GlobalWheat.decode_mask(new LinkedHashMap<>(), spec));
+    }
+
+    /** Whether a call refuses its input with {@link IllegalArgumentException}. */
+    private static boolean refused(Runnable call) {
+        try {
+            call.run();
+            return false;
+        } catch (IllegalArgumentException expected) {
+            return true;
+        }
+    }
+
+    /** A packed opaque pixel. */
+    private static int rgb(int red, int green, int blue) {
+        return 0xff000000 | (red << 16) | (green << 8) | blue;
+    }
+
+    /** Paint one filled rectangle into a row-major pixel grid. */
+    private static void paint(
+            int[] pixels, int width, int left, int top, int boxWidth, int boxHeight, int colour) {
+        for (int y = top; y < top + boxHeight; y++) {
+            for (int x = left; x < left + boxWidth; x++) {
+                pixels[y * width + x] = colour;
+            }
+        }
+    }
+
+    /** An answer with the pixels given as its PNG picture, the way a model returns one. */
+    private static Map<String, Object> pictured(int width, int height, int[] pixels)
+            throws IOException {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, width, height, pixels, 0, width);
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", encoded);
+        Map<String, Object> field = new LinkedHashMap<>();
+        field.put("media_type", "image/png");
+        field.put("width", width);
+        field.put("height", height);
+        field.put("data", Base64.getEncoder().encodeToString(encoded.toByteArray()));
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("objects", new ArrayList<>());
+        answer.put("image", field);
+        return answer;
+    }
+
+    /** The frame record an answer carries: the caller's size, and where it sits on the canvas. */
+    private static Map<String, Object> frame(
+            int width, int height, double left, double top, double right, double bottom) {
+        Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("width", width);
+        frame.put("height", height);
+        frame.put("content", List.of(left, top, right, bottom));
+        return frame;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> palette(Map<String, Object> spec) {
+        return (List<Map<String, Object>>) spec.get("palette");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int[] triplet(Map<String, Object> entry) {
+        List<Object> rgb = (List<Object>) entry.get("rgb");
+        return new int[] {
+            ((Number) rgb.get(0)).intValue(),
+            ((Number) rgb.get(1)).intValue(),
+            ((Number) rgb.get(2)).intValue()
+        };
+    }
+
+    private static int area(Map<String, Object> entry) {
+        return ((Number) entry.get("area")).intValue();
+    }
+
+    private static double score(Map<String, Object> entry) {
+        return ((Number) entry.get("score")).doubleValue();
+    }
+
+    /** Whether an entry's box is exactly the four numbers given. */
+    private static boolean boxes(
+            Map<String, Object> entry, double left, double top, double width, double height) {
+        List<?> box = (List<?>) entry.get("bbox");
+        return box.size() == 4
+                && ((Number) box.get(0)).doubleValue() == left
+                && ((Number) box.get(1)).doubleValue() == top
+                && ((Number) box.get(2)).doubleValue() == width
+                && ((Number) box.get(3)).doubleValue() == height;
     }
 
     /** One handler for every path the checks call, recording each request it was asked for. */

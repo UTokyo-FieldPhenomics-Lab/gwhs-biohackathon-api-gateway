@@ -10,7 +10,16 @@
 // already at or under that side is not touched at all. The page must be on the API's own origin;
 // see the Clients page for why, and load this file as a module — a plain <script> cannot import.
 
-import {ApiError, Client as Core, decode_features, label_masks, rle_decode} from "./global-wheat.js";
+import {
+  ApiError,
+  Client as Core,
+  decode_features,
+  decode_image,
+  decode_mask as decode_mask_core,
+  label_masks,
+  mask_prompt,
+  rle_decode,
+} from "./global-wheat.js";
 
 const QUALITY = 0.9;
 
@@ -119,6 +128,90 @@ async function cut(bitmap, x, y, width, height) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+/**
+ * Read one picture answer's pixels, at the answer's own size.
+ *
+ * The bitmap is drawn once and read back as RGBA, which is what a canvas hands over; the core
+ * ignores the fourth channel. An `OffscreenCanvas` is used where the page has one, so a worker can
+ * decode a mask without a document.
+ * @param {Uint8Array} bytes The encoded picture.
+ * @param {string} mediaType Its type, as the answer declared it.
+ * @returns {Promise<{data: Uint8ClampedArray, width: number, height: number}>}
+ */
+async function image_pixels(bytes, mediaType) {
+  const bitmap = await createImageBitmap(new Blob([bytes], {type: mediaType}));
+  try {
+    const width = bitmap.width;
+    const height = bitmap.height;
+    if (typeof OffscreenCanvas === "function") {
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext("2d", {willReadFrequently: true});
+      context.drawImage(bitmap, 0, 0);
+      return {data: context.getImageData(0, 0, width, height).data, width, height};
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", {willReadFrequently: true});
+    context.drawImage(bitmap, 0, 0);
+    return {data: context.getImageData(0, 0, width, height).data, width, height};
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+/**
+ * Decode a generated mask from raw pixels or from the answer that carries its picture.
+ *
+ * Pixels pass straight through to the core. An answer is turned into pixels first: its picture if
+ * the client already cropped one, otherwise the decoded file cut back to `frame`. The mask then
+ * defaults to the frame's size, so a decoded instance mask lines up with the picture the model was
+ * given rather than with the canvas it returned.
+ * @param {{data: Uint8Array|Uint8ClampedArray, width: number, height: number}|object} source
+ *   Pixels, or a prediction answer with `image` and optionally `frame`.
+ * @param {{task: string, palette: object[]}} spec The answer of `mask_prompt`.
+ * @param {object} [options] The core's `threshold`, `min_pixels`, `median` and `size`.
+ * @returns {Promise<object[]>} One object per class or instance, as the core returns them.
+ */
+async function decode_mask(source, spec, options = {}) {
+  if (is_pixels(source)) return decode_mask_core(source, spec, options);
+  const image = source?.image;
+  if (!image || typeof image !== "object") {
+    throw new TypeError("source must be pixels or an answer with image");
+  }
+  let bytes;
+  let mediaType = image.media_type;
+  if (image.picture instanceof Uint8Array) {
+    bytes = image.picture;
+  } else {
+    bytes = decode_image(image);
+    if (source.frame) {
+      const cut_bytes = await crop(bytes, mediaType, source.frame);
+      // `crop` returns the same array when the frame covers the whole picture, so only a real cut
+      // is a PNG; the untouched bytes keep the type the answer declared.
+      if (cut_bytes !== bytes) mediaType = "image/png";
+      bytes = cut_bytes;
+    }
+  }
+  const pixels = await image_pixels(bytes, mediaType);
+  const size = options.size ?? (source.frame ? [source.frame.width, source.frame.height] : null);
+  return decode_mask_core(pixels, spec, {...options, size});
+}
+
+/**
+ * Whether a value is already a pixel frame rather than an answer.
+ * @param {*} source
+ * @returns {boolean}
+ */
+function is_pixels(source) {
+  return (
+    source != null &&
+    (source.data instanceof Uint8Array || source.data instanceof Uint8ClampedArray) &&
+    Number.isInteger(source.width) &&
+    Number.isInteger(source.height)
+  );
+}
+
 /** A client that resizes an upload and crops a picture answer, in the browser. */
 class Client extends Core {
   /**
@@ -130,9 +223,31 @@ class Client extends Core {
   }
 }
 
-const api = {ApiError, Client, crop, decode_features, label_masks, rle_decode, resize};
+const api = {
+  ApiError,
+  Client,
+  crop,
+  decode_features,
+  decode_image,
+  decode_mask,
+  label_masks,
+  mask_prompt,
+  resize,
+  rle_decode,
+};
 
-export {ApiError, Client, crop, decode_features, label_masks, rle_decode, resize};
+export {
+  ApiError,
+  Client,
+  crop,
+  decode_features,
+  decode_image,
+  decode_mask,
+  label_masks,
+  mask_prompt,
+  resize,
+  rle_decode,
+};
 export default api;
 
 // A plain <script type="module" src="…/global-wheat.web.js"> has no import of its own, so the same

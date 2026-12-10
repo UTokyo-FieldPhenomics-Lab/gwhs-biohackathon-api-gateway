@@ -99,12 +99,10 @@
   // answers with class extents that cover most of the frame, so its boxes open hidden and its legend,
   // which is where the class names and scores then live, opens shown. `examples` are calls known to
   // work: a chip writes the address and the parameters it names into the controls, so a reader never
-  // types a value there is no reason to trust. An example names a `row` in a published dataset or an
-  // `image` under the data distribution's `dev/` prefix — the one prefix whose cache behaviour
-  // answers with CORS, which a browser needs before it can read another origin's bytes. The second is
-  // what a model with no wheat classes can still show, and the page writes it into the file control
-  // so everything after it is the path a chosen photograph takes. This table is also the only place a model id or a
-  // parameter name appears, and the test that holds the page to its own invariant says so.
+  // types a value there is no reason to trust. An example names a `row` in a published dataset, which
+  // is also the one kind of call that still answers from the cache when the GPU backend is stopped.
+  // This table is also the only place a model id or a parameter name appears, and the test that holds
+  // the page to its own invariant says so.
   // `landing` is which model the page opens on when a URL names none. Every one of these is a
   // presentation default, kept in the one table allowed to name a model, not a second id in the
   // connect path.
@@ -117,24 +115,13 @@
   // the gateway serves. A family with one served id stays a plain id, because a second control with
   // one choice is a click that decides nothing.
   //
+  // `maskMode` is one more presentation flag: a picture model whose masks the client can decode can
+  // offer the reader a class list instead of a prompt. It turns nothing on by itself, and a client
+  // without `mask_prompt` / `decode_mask` gets the free-text field the page always had.
+  //
   // View order is the order a reader builds the picture in: the photograph, the model's pixel layer
   // over it, the rectangle geometry on top, then the two annotations the page adds.
   const VIEW_BASE = {image: true, masks: true, results: false, geometry: true, legend: false, watermark: true};
-  // Where the example photographs are asked for: this host. The three objects live under the data
-  // distribution's `dev/` prefix, and this host reads them there and answers them same-origin — the
-  // page uploads the bytes, and a browser can only read another origin's bytes when that origin
-  // answers a cross-origin request, which the dataset distribution deliberately does not.
-  const DEMO_IMAGE_PREFIX = "/play/example/";
-  // The same three for both YOLO ids: the detect answer is boxes, the mask head adds `rle`, and the
-  // parameters are the ones this deployment measured the pair at.
-  const yoloExamples = () => [
-    {label: "carrots", image: DEMO_IMAGE_PREFIX + "carrot.jpg", params: {confidence_threshold: 0.25, imgsz: 1024}},
-    // 0.5 rather than the detector's 0.25: at 0.25 this picture also answers "dining table" twice,
-    // scoring 0.28 and 0.25 — the plastic bag under the heads. The two broccoli scores are 0.87 and
-    // 0.65, so the higher threshold costs nothing and leaves one class in the answer.
-    {label: "broccoli", image: DEMO_IMAGE_PREFIX + "broccoli.jpg", params: {confidence_threshold: 0.5, imgsz: 1024}},
-    {label: "a potted plant", image: DEMO_IMAGE_PREFIX + "potted-plant.jpg", params: {confidence_threshold: 0.25, imgsz: 1024}},
-  ];
   const MODEL_PRESETS = {
     "gwfss-segformer-b4": {
       geometry: false, legend: true, landing: true,
@@ -199,6 +186,40 @@
         {label: "one ear, 5 symptoms", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.5}},
       ],
     },
+    // The same ear and the same seven structure classes as the head above, from a different weight
+    // line. The host publishes the two ids as the YOLO family, so the picker groups them without
+    // this page knowing the name; both answer boxes and masks, so both eyes stay on, and the chip
+    // names the published row the Mask2Former chips use, which lets a reader compare the two
+    // answers on one photograph. `imgsz` is the square this deployment measured the pair at.
+    "yolo11x-head-structure-seg-allviews": {
+      legend: true,
+      examples: [
+        {label: "one ear, 7 classes", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.35, imgsz: 1024}},
+      ],
+    },
+    "yolo11x-head-structure-seg-sideviews": {
+      legend: true,
+      examples: [
+        {label: "one ear, 7 classes", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.35, imgsz: 1024}},
+      ],
+    },
+    // The two GWHD head detectors: one class, `wheat_head`, and a box per head, so the masks layer
+    // starts off — an answer with no `rle` would paint nothing under the toggle and read as a miss.
+    // Geometry stays on, because the boxes are the answer. The chips name published `gwhd` rows at
+    // the declared default, which is also a cached call, so the count in the label is what the
+    // answer holds: 43 heads on this row from 11x and 49 from 26m at `imgsz=1024`.
+    "yolo11x-head-detect": {
+      masks: false,
+      examples: [
+        {label: "43 heads", dataset: "gwhd", row: 4, params: {confidence_threshold: 0.25, imgsz: 1024}},
+      ],
+    },
+    "yolo26m-head-detect": {
+      masks: false,
+      examples: [
+        {label: "49 heads", dataset: "gwhd", row: 4, params: {confidence_threshold: 0.25, imgsz: 1024}},
+      ],
+    },
     // A backbone has no objects and no mask; what it publishes is the grid its `results` eye draws.
     // `results` is the layer for a model's pixel output, whatever shape it takes: a feature grid
     // tinted over the photograph, or a picture that replaces it. The eye is hidden again for every
@@ -215,36 +236,35 @@
     // offers first, 2.1 the older one it succeeds, 2 the earliest, Pro the largest. They are
     // different upstream models, not checkpoints of one; the picker still sends the id, and the
     // answer is the same `ModelPrediction` every model answers.
+    //
+    // All four can be asked for masks, and the two chips below are the two shapes of that ask: a
+    // semantic map of three organs on the `gwfss` plot the landing model uses, and one instance per
+    // spikelet on the `gwhs` ear the instance model uses. Their instruction is not in the table: the
+    // client builds it from the class list, so the words and the palette it names can never drift.
     "nano-banana-3": {
-      geometry: false, masks: false, results: true,
+      geometry: false, masks: false, results: true, maskMode: true,
       examples: [
         {
-          label: "segmentation masks",
+          label: "organ masks",
           dataset: "gwfss",
-          row: 3,
-          demo: true,
-          params: {
-            prompt: "generate segmentation masks for wheat head in the proposed image",
-            image_size: "1K",
-          },
-        },
-        {
-          // The same request shape on the release's own sample: one spikelet per mask, which is
-          // what the model draws when the phrase names a spikelet rather than a head.
-          label: "spikelet masks",
-          dataset: "gwhs",
           row: 4,
           demo: true,
-          params: {
-            prompt: "generate instance segmentation masks for wheat spikelets in the proposed image",
-            image_size: "1K",
-          },
+          maskMode: {task: "semantic", classes: "wheat head, wheat leaf, wheat stem"},
+          params: {image_size: "1K"},
+        },
+        {
+          label: "spikelet masks",
+          dataset: "gwhs",
+          row: 133,
+          demo: true,
+          maskMode: {task: "instance", classes: "wheat spikelet"},
+          params: {image_size: "1K"},
         },
       ],
     },
-    "nano-banana-2.1": {geometry: false, masks: false, results: true},
-    "nano-banana-2": {geometry: false, masks: false, results: true},
-    "nano-banana-pro": {geometry: false, masks: false, results: true},
+    "nano-banana-2.1": {geometry: false, masks: false, results: true, maskMode: true},
+    "nano-banana-2": {geometry: false, masks: false, results: true, maskMode: true},
+    "nano-banana-pro": {geometry: false, masks: false, results: true, maskMode: true},
     "internvl-u": {
       geometry: false,
       masks: false,
@@ -293,13 +313,6 @@
         },
       ],
     },
-    // One family, one model with and without a mask head: Ultralytics' COCO checkpoints. Neither is
-    // trained on wheat — a `gwhd` row answers an empty list, which the model page says — so their
-    // chips upload one of three photographs the checkpoints do know. The detector answers boxes and
-    // nothing else, so its `masks` layer starts off; the mask head opens both layers, because its
-    // answer is the boxes and the masks together.
-    "yolo26-ultralytics": {masks: false, examples: yoloExamples()},
-    "yolo26-seg-ultralytics": {examples: yoloExamples()},
     // The call the documentation keeps as its known-good one: eighteen heads on this row, at this
     // threshold. A participant reproducing it here and in a client is testing both.
     "sam3.1-meta": {
@@ -334,10 +347,10 @@
       legend: true,
       examples: [
         {label: "43 heads", dataset: "gwhd", row: 4, params: {prompt: "wheat head"}},
-        // A photograph of the reader's own kind of subject, not a wheat row: the point of an
-        // open-vocabulary model is that the phrase chooses the class, and six carrots answer in
-        // seven seconds — which is also what a short answer costs compared with forty heads.
-        {label: "carrots", image: DEMO_IMAGE_PREFIX + "carrot.jpg", params: {prompt: "carrot"}},
+        // The same model, a different phrase, and one ear instead of a plot: what an open-vocabulary
+        // model chooses is the phrase, not a fixed class list. On a published GWHS row the answer is
+        // also a cached one, so the chip still answers while the GPU backend is stopped.
+        {label: "spikelets", dataset: "gwhs", row: 133, params: {prompt: "wheat spikelet"}},
       ],
     },
   };
@@ -347,6 +360,24 @@
   // wait, so the page does not reveal that the picture was computed before; editing any control
   // clears it, because the next call is the reader's own.
   let demoRun = false;
+
+  // Mask mode: a picture model can answer its masks as data rather than only as pixels. The client
+  // builds the instruction from a class list and turns the generated picture back into `objects`,
+  // so the page shows two controls and never builds a prompt itself. `maskControls` is rebuilt with
+  // each declaration, and is null for a model whose preset carries no `maskMode` or whose client
+  // does not publish the two functions — the free-text field is then the whole control.
+  let maskControls = null;
+
+  const maskSupport = () =>
+    typeof GlobalWheat?.mask_prompt === "function" &&
+    typeof GlobalWheat?.decode_mask === "function";
+
+  // What a class field starts from, per task. A suggestion, not a declaration: the list is the
+  // reader's to change, and `mask_prompt` is what says whether it is a valid one.
+  const MASK_START = {
+    semantic: "wheat head, wheat leaf, wheat stem",
+    instance: "wheat spikelet",
+  };
 
   // Only the keys the base view knows are view defaults: `examples` and `landing` are presets for the
   // controls, and copying them into `view` would put a fact about the page into the picture's state.
@@ -674,12 +705,151 @@
     showPoints();
   };
 
-  const showParameters = (declaration) => {
+  // Mask mode, as one control in the row of the parameter it rewrites. The model declares one free
+  // text parameter and the page never names it: the client builds the instruction from a class list,
+  // and that instruction is written into the declared field, so the request, the command and the
+  // client snippets all carry it the way they carry any other value — the server is told nothing
+  // about a "mode". The list a semantic task takes is 1–9 names and an instance task exactly one,
+  // and `mask_prompt` is the validator: its refusal is the field's title, the same way a geometry
+  // list says why it is not one.
+  const maskControl = (text, limit) => {
+    const state = {
+      on: false,
+      spec: null,
+      problem: "",
+      phrase: text.value,
+      untouched: Boolean(text.dataset.untouched),
+      text: text,
+    };
+
+    // A span rather than a label: the parameter row is itself a label, and a label inside one is
+    // invalid. The words toggle the box, and the box names itself for a screen reader.
+    const toggle = document.createElement("span");
+    toggle.className = "mask-mode";
+    toggle.title =
+      "ask for exact RGB masks in the generated picture, then decode them back into objects here";
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.setAttribute("aria-label", "Mask mode");
+    const words = document.createElement("span");
+    words.textContent = "Mask mode";
+    toggle.append(check, words);
+    toggle.addEventListener("click", (event) => {
+      if (event.target === check) return;
+      event.preventDefault();   // the parameter's own label would focus the hidden field instead
+      check.checked = !check.checked;
+      check.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+
+    const panel = document.createElement("span");
+    panel.className = "mask";
+    panel.hidden = true;
+    const tasks = segmented({name: "task", default: "semantic"}, ["semantic", "instance"]);
+    const classes = document.createElement("input");
+    classes.type = "text";
+    classes.id = "mask-classes";
+    classes.autocomplete = "off";
+    classes.spellcheck = false;
+    classes.setAttribute("aria-label", "classes, comma-separated");
+    classes.title = "the classes to ask for, separated by commas";
+    const caption = (word) => {
+      const span = document.createElement("span");
+      span.className = "mask-label";
+      span.textContent = word;
+      return span;
+    };
+    panel.append(caption("task"), tasks, caption("classes"), classes);
+
+    const sync = () => {
+      const task = tasks.value || "semantic";
+      const list = classes.value.trim();
+      classes.placeholder = MASK_START[task];
+      let spec = null;
+      let problem = "";
+      if (!list) {
+        problem = "name at least one class";
+      } else {
+        try {
+          spec = GlobalWheat.mask_prompt(list, task);
+        } catch (error) {
+          problem = error.message;
+        }
+      }
+      if (!problem && (!spec || typeof spec.prompt !== "string" || !spec.prompt)) {
+        problem = "the client built no instruction";
+      }
+      state.spec = problem ? null : spec;
+      state.problem = problem;
+      classes.setAttribute("aria-invalid", String(Boolean(problem)));
+      if (problem) classes.title = problem;
+      else classes.title = "the classes to ask for, separated by commas";
+      // The instruction is the declared parameter's value, and nothing else is: an invalid list
+      // leaves the field empty and unsent rather than sending the list before it, which would ask
+      // for one class list and decode another.
+      text.value = problem ? "" : spec.prompt;
+      if (problem) text.dataset.untouched = "1";
+      else delete text.dataset.untouched;
+      refreshRequest();
+    };
+
+    check.addEventListener("change", () => {
+      state.on = check.checked;
+      panel.hidden = !state.on;
+      text.hidden = state.on;
+      if (limit) limit.hidden = state.on;
+      if (state.on) {
+        // The reader's own phrase is kept, not replaced: unticking the box is how it comes back.
+        state.phrase = text.value;
+        state.untouched = Boolean(text.dataset.untouched);
+        if (!classes.value.trim()) classes.value = MASK_START[tasks.value || "semantic"];
+        sync();
+      } else {
+        state.spec = null;
+        state.problem = "";
+        text.value = state.phrase;
+        if (state.untouched) text.dataset.untouched = "1";
+        else delete text.dataset.untouched;
+        // The layers the mode opened close with it: a model that answers pixels shows the picture
+        // again, and the eyes go back to the preset's own view.
+        view = viewFor(selectedModel());
+        editor = null;
+        showView();
+        showMode();
+        render();
+        refreshRequest();
+      }
+      syncEyes();
+    });
+    tasks.addEventListener("input", sync);
+    classes.addEventListener("input", sync);
+
+    state.toggle = toggle;
+    state.panel = panel;
+    /** Write an example's mode into the controls: null turns it off, a spec turns it on. */
+    state.apply = (example) => {
+      const wanted = Boolean(example);
+      if (check.checked !== wanted) {
+        check.checked = wanted;
+        check.dispatchEvent(new Event("change"));
+      }
+      if (!example) return;
+      tasks.value = example.task === "instance" ? "instance" : "semantic";
+      classes.value = example.classes || "";
+      sync();
+    };
+    return state;
+  };
+
+  const showParameters = (declaration, id) => {
     parameters.replaceChildren();
     // A declaration replaces the controls, and with them the picture's editor: a model without a
     // `boxes` parameter has nothing to draw, while the list itself stays for the next one that has.
     boxInput = null;
     pointInput = null;
+    // Mask mode belongs to the declaration on screen: a model without the preset flag, or a client
+    // without the two functions, gets the field it always had.
+    maskControls = null;
+    let maskSlot = Boolean(presetFor(id).maskMode) && maskSupport();
     const declared = declaration.parameters || [];
     fields = [];
     for (const parameter of declared) {
@@ -705,6 +875,15 @@
       if (input.type === "range") cell.append(readoutFor(input));
       const limit = limitHint(parameter, input);
       if (limit) cell.append(limit);
+      // A mask-capable picture model's free-text parameter is the one the class list rewrites: the
+      // page takes the model's single text field, not a name, so a renamed parameter needs nothing.
+      if (maskSlot && parameter.type === "text") {
+        maskSlot = false;
+        maskControls = maskControl(input, limit);
+        cell.classList.add("mask-row");
+        cell.prepend(maskControls.toggle);
+        cell.append(maskControls.panel);
+      }
       label.append(name, cell);
       parameters.append(label);
       fields.push({name: parameter.name, type: parameter.type, input, read: () => readValue(input)});
@@ -760,60 +939,27 @@
         (!example.dataset || datasetRows.has(example.dataset)) &&
         (typeof example.row !== "number" ||
           example.row < (datasetRows.get(example.dataset) || 0)) &&
+        // A mask chip needs the client functions and the controls they feed; without them it would
+        // be a button that fills in nothing.
+        (!example.maskMode || Boolean(maskControls)) &&
         Object.keys(example.params || {}).every((name) => declared.has(name)),
     );
     for (const example of usable) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = example.label;
-      button.title = example.image
-        ? "a photograph this model knows a class for, with the parameters the call was measured at"
-        : "the parameters this call was measured with";
-      // An upload is not cached, so an example that goes through the file control is the one kind of
-      // chip that cannot answer while the GPU backend is stopped. It stays pressable — the controls
-      // and the command line are still the lesson — and says why Run will refuse.
-      if (example.image && !declaration.backends_up) {
-        button.classList.add("needs-gpu");
-        button.title += " · needs the GPU backend: an uploaded picture is not cached";
-      }
+      button.title = "the parameters this call was measured with";
       button.addEventListener("click", () => applyExample(example));
       box.append(button);
     }
     $("examples-row").hidden = !usable.length;
   };
 
-  // An example that names a photograph is written into the file control, as the `File` a reader's own
-  // choice would have produced. That is the whole point: the preview, the request, the command line
-  // and Run read `#file`, so an example that goes through the control needs nothing else to change,
-  // and the picture on screen is the picture that is uploaded.
-  //
-  // The fetch is cross-origin and works only because `dev/` is the one prefix the data distribution
-  // answers with CORS. A refusal here is not the model's: it says so in the check line and leaves the
-  // controls as they were, rather than switching the page to an upload it cannot make.
-  const adoptPhotograph = async (example) => {
-    const response = await fetch(example.image);
-    if (!response.ok) throw new Error("the example photograph answered HTTP " + response.status);
-    const blob = await response.blob();
-    const name = example.image.split("/").pop() || "example.jpg";
-    $("source").value = "upload";
-    syncSource();
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([blob], name, {type: blob.type || "image/jpeg"}));
-    $("file").files = transfer.files;
-  };
-
   // Writing an example is writing the controls: the same inputs the reader would have typed into, so
   // the command and the request that follow are the ones it produced. Nothing is sent — an example
   // fills the form in, and Run is still the reader's to press.
-  const applyExample = async (example) => {
-    if (example.image) {
-      try {
-        await adoptPhotograph(example);
-      } catch (error) {
-        say($("check"), error.message, false);
-        return;
-      }
-    } else if (example.dataset) {
+  const applyExample = (example) => {
+    if (example.dataset) {
       $("source").value = "row";
       syncSource();
       dataset.value = example.dataset;
@@ -825,6 +971,11 @@
     // starts is asynchronous, so the writes below land while the image is loading and the render
     // that arrives draws them.
     preview();
+    // The mode before the parameters: an example with a `maskMode` writes the class list that
+    // builds its instruction, and one without it turns the mode off so a model's two chips never
+    // leave the previous one's mode on. The toggle dispatches its own change, which refreshes the
+    // command, and the writes below land after it.
+    if (maskControls) maskControls.apply(example.maskMode || null);
     for (const field of fields) {
       if (!(field.name in example.params)) continue;
       const value = example.params[field.name];
@@ -841,9 +992,13 @@
     refreshRequest();
     // A chip is a presentation as well as a call: it shows the layers the answer needs. A mask
     // model's chip opens masks and geometry; a detector's chip leaves the masks layer off, because
-    // an answer with no mask would draw nothing under it and read as a miss. The reader's own
-    // toggles come back the moment they press one — this only sets where the chip starts.
+    // an answer with no mask would draw nothing under it and read as a miss. Mask mode is the one
+    // example that also brings objects from a picture, so it opens the decoded layer and leaves
+    // the raw picture one press away. The reader's own toggles come back the moment they press one.
     view = viewFor(selectedModel());
+    if (example.maskMode) {
+      view = {...view, masks: true, geometry: true, legend: true, results: false};
+    }
     showView();
     // After the writes above, because each one dispatches an `input` that clears the flag: the
     // example is a demo only while its own values are still the ones in the controls.
@@ -1025,14 +1180,19 @@
       $("call-javascript-tab").checked && $("source").value === "upload"
     );
     const calls = clientCalls();
+    // Mask mode validates its class list before a request is made: a list the client refuses has no
+    // instruction to send, so the command would describe a call that is not the one on the page.
+    const maskProblem = maskControls && maskControls.on ? maskControls.problem : "";
     const invalid = $("request-invalid");
-    invalid.hidden = !(calls && calls.invalid);
-    if (calls && calls.invalid) {
+    invalid.hidden = !(calls && calls.invalid) && !maskProblem;
+    if (maskProblem && !(calls && calls.invalid)) {
+      invalid.textContent = "Mask mode needs a valid class list: " + maskProblem + ".";
+    } else if (calls && calls.invalid) {
       invalid.textContent =
         `The ${calls.invalid} field is not a valid list of coordinates; fix it to see the client calls.`;
     }
     const tabs = $("request-tabs");
-    tabs.hidden = Boolean(calls && calls.invalid);
+    tabs.hidden = Boolean((calls && calls.invalid) || maskProblem);
     if (!tabs.hidden) {
       $("request-python").textContent = calls.python;
       $("request-javascript").textContent = calls.javascript;
@@ -1126,27 +1286,33 @@
     // Applied with the declaration, so the eye buttons describe the answer that is about to be asked
     // for. The answer on screen was cleared by the caller; nothing here redraws the picture, which is
     // still the one the next request will name.
-    const preset = presetFor(id);
     view = viewFor(id);
-    // A view only this answer can fill: the eyes are hidden where the layer would always be empty, so
-    // the row names what the model actually publishes. A model that answers in pixels has no objects
-    // and no mask, and its page shows the photograph, its own picture and the two annotations, and
-    // nothing that would be a no-op button.
-    const publishesPixels = Boolean(preset.results);
-    document.querySelector('[data-view="results"]').hidden = !publishesPixels;
-    document.querySelector('[data-view="masks"]').hidden = publishesPixels;
-    document.querySelector('[data-view="geometry"]').hidden = publishesPixels;
     // The switch follows the layer: a model whose geometry opens hidden also opens locked, because a
     // drag that draws into a hidden layer is a gesture with no visible result.
     if (!view.geometry) editor = null;
+    // The controls first: Mask mode is what decides whether a picture model's mask and geometry
+    // eyes can hold anything, and `showParameters` rebuilds it from scratch (off).
+    showParameters(declaration, id);
+    syncEyes();
     showView();
-    showParameters(declaration);
     showExamples(id, declaration);
     showFacts(declaration);
     $("run").disabled = !declaration.backends_up;
     // Refreshed after the declaration and not before: the command carries the parameters this model
     // declares, and until the answer arrives those are still the previous model's.
     refreshRequest();
+  };
+
+  // Which layers can hold something for this model. A model that answers in pixels has no objects and
+  // no mask, so its mask and geometry eyes stay out of the row — until Mask mode asks the client to
+  // read the picture back, which is the one answer of such a model that carries both. The results eye
+  // stays visible either way, so a decoded overlay is one press from the picture it came from.
+  const syncEyes = () => {
+    const publishesPixels = Boolean(presetFor(selectedModel()).results);
+    const decoded = Boolean(maskControls && maskControls.on);
+    document.querySelector('[data-view="results"]').hidden = !publishesPixels;
+    document.querySelector('[data-view="masks"]').hidden = publishesPixels && !decoded;
+    document.querySelector('[data-view="geometry"]').hidden = publishesPixels && !decoded;
   };
 
   // The eye buttons are the view's only controls: pressed while the layer they name is shown. Nothing
@@ -1232,6 +1398,7 @@
     parameters.replaceChildren();
     fields = [];
     boxInput = null;
+    maskControls = null;
     boxes = [];
     showMode();
     $("run").disabled = true;
@@ -1240,6 +1407,7 @@
     // failed read is cached as an empty map rather than retried.
     palettes.clear();
     view = {...VIEW_BASE};
+    syncEyes();
     showView();
     if (held) {
       URL.revokeObjectURL(held);
@@ -1438,16 +1606,31 @@
     return {colour: FALLBACK[order % FALLBACK.length], declared: false};
   };
 
-  // One object's geometry as something drawable, without a single pixel being read back: the
-  // mask goes into an offscreen canvas of its own size, which is then drawn onto the visible
-  // one at the display size. `putImageData` ignores scaling, so the offscreen canvas is what
+  // An object's pixels as a row-major 0/1 plane and its own size, whichever answer carried them: a
+  // prediction's COCO `rle` decoded by the client, or a `mask` that Mask mode's `decode_mask`
+  // already returned. One renderer, because a decoded mask and a predicted one are the same thing
+  // on the picture — only where the decoding happened differs.
+  const maskPlane = (object) => {
+    if (object.mask && object.mask.data && object.mask.width > 0 && object.mask.height > 0) {
+      return object.mask;
+    }
+    if (!object.rle || typeof GlobalWheat?.rle_decode !== "function") return null;
+    const [height, width] = object.rle.size;
+    const {data} = GlobalWheat.rle_decode(object.rle.counts, height, width);
+    return {data, width, height};
+  };
+
+  // One object's geometry as something drawable, without a single pixel of the photograph being read
+  // back: the mask goes into an offscreen canvas of its own size, which is then drawn onto the
+  // visible one at the display size. `putImageData` ignores scaling, so the offscreen canvas is what
   // carries the mask, and the visible canvas is only ever written to.
   //
   // The client decodes to a row-major array, which is `ImageData`'s own order, so a mask drawn
   // transposed is not a thing this page can do: the pixels are copied straight across.
   const overlayFor = (object, colour) => {
-    const [height, width] = object.rle.size;
-    const {data} = GlobalWheat.rle_decode(object.rle.counts, height, width);
+    const plane = maskPlane(object);
+    if (!plane) return null;
+    const {data, width, height} = plane;
     const pixels = new ImageData(width, height);
     const [red, green, blue] = rgbOf(colour);
     let painted = 0;
@@ -2329,14 +2512,94 @@
     return layer;
   };
 
-  /** Decode one answer into a mask layer once, then let `render` draw it in whatever view is on. */
-  const paint = async (url, objects, palette = new Map(), answer = {}) => {
+  // The palette a mask prompt asked the model for, as the page's own colour map: for a semantic
+  // answer its entries are exactly the classes the objects carry, so the overlay and the raw picture
+  // agree. An instance answer uses one category for every object and its colours name no class, so
+  // those keep the page's per-object colours — the same rendering every other instance answer gets.
+  const maskPalette = (spec) => {
+    if (!spec || spec.task !== "semantic" || !Array.isArray(spec.palette)) return new Map();
+    return new Map(spec.palette.map((entry) => [
+      String(entry.category).toLowerCase(),
+      "#" + entry.rgb.map((value) => value.toString(16).padStart(2, "0")).join(""),
+    ]));
+  };
+
+  // The size the decoded objects are asked for: the picture the reader sent, which the answer's
+  // `frame` names in its own pixels, and which the photograph on the page is when it names none.
+  const maskSize = (answer, image) => {
+    const frame = answer.frame;
+    if (frame && Number.isFinite(frame.width) && Number.isFinite(frame.height)) {
+      return [Math.max(1, Math.round(frame.width)), Math.max(1, Math.round(frame.height))];
+    }
+    return [image.naturalWidth, image.naturalHeight];
+  };
+
+  // The generated picture's own pixels, read from a canvas of its own. Never the pane's: that one
+  // holds the photograph, which comes from `data.*` without CORS, so reading it back would fail.
+  // The answer's picture is a `data:` URL the page decoded itself, and only it is read.
+  const picturePixels = (picture) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = picture.naturalWidth;
+    canvas.height = picture.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(picture, 0, 0);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  };
+
+  /**
+   * Decode one answer into a mask layer once, then let `render` draw it in whatever view is on.
+   *
+   * `spec` is the mask prompt this run sent, or null for every other call. With a spec the answer's
+   * picture is decoded into the `objects` a prediction would have carried, at the size of the
+   * photograph it was made for — so a decoded box and a predicted one are placed by the same code.
+   */
+  const paint = async (url, objects, palette = new Map(), answer = {}, spec = null) => {
     const image = await loadImage(url);
     const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
     const width = Math.max(1, Math.round(image.naturalWidth * scale));
     const height = Math.max(1, Math.round(image.naturalHeight * scale));
 
-    const colours = objects.map((object, order) => colourOf(object, order, palette));
+    // A model that answers with a picture is decoded here, once, for the same reason a view toggle
+    // must not re-read a megabyte of base64: `render` redraws what this already holds. A `data:` URL
+    // is the shortest path from what the answer carries to an `<img>`, and the page already admits
+    // `data:` for images.
+    let result = null;
+    let resultError = null;
+    if (answer.image && answer.image.data) {
+      try {
+        result = await cutToFrame(
+          await loadImage("data:" + answer.image.media_type + ";base64," + answer.image.data),
+          answer.frame,
+        );
+      } catch (error) {
+        resultError = error.message;
+      }
+    }
+
+    // Mask mode: the answer is a picture with exact colours in it, and the client turns those back
+    // into objects on the reader's machine. The crop above is what makes them sit where the
+    // photograph's pixels are, and `maskSize` says what size to answer at.
+    let masks = false;
+    let maskError = null;
+    if (spec) {
+      if (!result) {
+        maskError = "the answer carried no picture to decode";
+      } else if (typeof GlobalWheat?.decode_mask !== "function") {
+        maskError = "the client does not decode RGB masks";
+      } else {
+        try {
+          objects = GlobalWheat.decode_mask(
+            picturePixels(result), spec, {size: maskSize(answer, image)},
+          );
+          masks = true;
+        } catch (error) {
+          maskError = error.message;
+        }
+      }
+    }
+
+    const colours = objects.map((object, order) =>
+      colourOf(object, order, masks ? maskPalette(spec) : palette));
     const maskDecoder = typeof GlobalWheat?.rle_decode === "function";
     const layer = document.createElement("canvas");
     layer.width = width;
@@ -2344,8 +2607,8 @@
     const painting = layer.getContext("2d");
     let decoded = 0, declared = 0, checked = 0;
     objects.forEach((object, order) => {
-      if (!object.rle || !maskDecoder) return;
       const drawn = overlayFor(object, colours[order].colour);
+      if (!drawn) return;
       painting.drawImage(drawn.overlay, 0, 0, width, height);
       decoded += drawn.painted;
       if (typeof object.area === "number") {
@@ -2388,24 +2651,8 @@
     }
 
     // A counting answer's two fields travel with the picture exactly as `objects` does, so a view
-    // toggle redraws them from the answer rather than from the response body.
-    //
-    // A model that answers with a picture is decoded here, once, for the same reason: a view toggle
-    // redraws it instead of re-reading a megabyte of base64. A `data:` URL is the shortest path from
-    // what the answer carries to an `<img>`, the page already admits `data:` for images, and nothing
-    // has to be decoded by hand to show a file the container has already encoded.
-    let result = null;
-    let resultError = null;
-    if (answer.image && answer.image.data) {
-      try {
-        result = await cutToFrame(
-          await loadImage("data:" + answer.image.media_type + ";base64," + answer.image.data),
-          answer.frame,
-        );
-      } catch (error) {
-        resultError = error.message;
-      }
-    }
+    // toggle redraws them from the answer rather than from the response body. The answer's picture
+    // was decoded above, before the masks that read it.
     last = {
       image: image,
       objects: objects,
@@ -2418,15 +2665,24 @@
       featureError: featureError,
       result: result,
       resultError: resultError,
+      masks: masks,
+      maskError: maskError,
       text: typeof answer.answer === "string" ? answer.answer.trim() : "",
       warnings: Array.isArray(answer.warnings) ? answer.warnings : [],
     };
+    // The answer arrived as objects: open the layer the client decoded, and leave the raw picture
+    // one press away on the results eye rather than in front of what the reader asked for.
+    if (masks) {
+      view = {...view, image: true, masks: true, geometry: true, legend: true, results: false};
+      showView();
+    }
     render();
     return {
       decoder: maskDecoder,
       decoded: decoded,
       declared: declared,
       checked: checked,
+      masks: masks,
       // The image's own size, so a caption describes what was drawn rather than what an index said.
       width: image.naturalWidth,
       height: image.naturalHeight,
@@ -2452,11 +2708,17 @@
     return example ? "0 objects · try another example " + example : "";
   };
 
-  const draw = async (url, answer, palette) => {
-    const objects = answer.objects || [];
+  /**
+   * Print the answer's body and caption, after `paint` has drawn it.
+   *
+   * `spec` is the mask prompt the run sent, so a decoded answer is decoded from the same class list
+   * that asked for it; every other call passes null and the answer is drawn as it arrived.
+   */
+  const draw = async (url, answer, palette, spec = null) => {
     // Written before the picture, so the watermark is there when `paint` renders it.
     showMachine(answer);
-    const painted = await paint(url, objects, palette, answer);
+    const painted = await paint(url, answer.objects || [], palette, answer, spec);
+    const objects = last.objects || [];
     // The body is printed for transparency, but a feature grid is 2.6 MB of base64 and a text node
     // that size makes the page unusable. The length is the useful fact; the numbers are in the API's
     // own answer and in `features.grid` beside it.
@@ -2502,16 +2764,25 @@
         grid.rows + " × " + grid.columns + " × " + grid.dim + " · " + megabytes +
         " MB · colours: PCA of this image", null);
       $("check").classList.toggle("warn", Boolean(warning));
+    } else if (last.maskError) {
+      // The picture arrived and the client could not read it: say which half failed rather than
+      // showing the raw picture as if it were the objects that were asked for.
+      say($("check"), "masks: " + last.maskError, false);
     } else if (last.resultError) {
       say($("check"), "picture: " + last.resultError, false);
     } else if (last.result) {
       // A picture is the whole answer, so the caption says what came back rather than counting
-      // objects the model never claimed. A warning still outranks it: a clamped frame is the one
-      // thing about such an answer that the reader has to know before judging the result.
+      // objects the model never claimed. A decoded picture is the exception — those objects are the
+      // answer, and the raw picture is one press away. A warning still outranks both: a clamped
+      // frame is the one thing about such an answer that the reader has to know before judging it.
       const warning = last.warnings[0];
-      const size = last.result.naturalWidth + " × " + last.result.naturalHeight +
-        " · the model's own picture";
-      say($("check"), warning ? warning.message : size, null);
+      if (painted.masks) {
+        say($("check"), warning ? warning.message : tally + " · decoded from the generated picture", null);
+      } else {
+        const size = last.result.naturalWidth + " × " + last.result.naturalHeight +
+          " · the model's own picture";
+        say($("check"), warning ? warning.message : size, null);
+      }
       $("check").classList.toggle("warn", Boolean(warning));
     } else if (last.text) {
       // The sentence is the answer and the bar above the picture already names it and its length, so
@@ -2753,6 +3024,9 @@
       const chosen = encodeURIComponent(selectedModel());
       const epoch = modelEpoch;
       const demo = demoRun;
+      // The mask prompt this run sends, read once with the rest: the reader may edit the class list
+      // while the answer is in flight, and the decode must use the list that asked for it.
+      const spec = maskControls && maskControls.on ? maskControls.spec : null;
       // Read once: a run outlives the control it started from, and the image, the body and the
       // palette must all describe the same dataset.
       const source = dataset.value;
@@ -2812,7 +3086,7 @@
         say(state, "the model changed; this answer was not drawn", null);
         return;
       }
-      await draw(imageUrl, answer, palette);
+      await draw(imageUrl, answer, palette, spec);
       if (epoch !== modelEpoch) {
         // The change landed while the answer was being decoded: withdraw what `draw` just put up.
         clearAnswer();

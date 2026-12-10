@@ -6,12 +6,14 @@ JSON, so this file cannot disagree with the server about a field it does not res
 routes are named here, and ``clients/routes.json`` beside this file is what keeps them honest
 against the gateway's OpenAPI document.
 
-Three things are done for the caller rather than by the caller:
+Four things are done for the caller rather than by the caller:
 
 * an address, not a URL — ``image("gwhd", 0)`` resolves ``(dataset, row)`` for you;
 * the cursor — ``iter_images`` walks every page so a loop does not have to;
 * the geometry — every object comes back with ``mask`` already decoded, a ``(height, width)``
-  boolean array, so nothing has to know what COCO's compressed RLE is.
+  boolean array, so nothing has to know what COCO's compressed RLE is;
+* the flat colours — ``mask_prompt`` writes the segmentation prompt a hosted model needs, and
+  ``decode_mask`` reads the picture it answers with back into objects.
 
 Every answer also keeps the raw ``rle`` entry it came from, which is what makes the decoded mask
 checkable: its pixel count equals ``area``.
@@ -42,7 +44,7 @@ from urllib.parse import quote
 
 import numpy as np
 import requests
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
 __all__ = [
     "API_KEY_HEADER",
@@ -56,7 +58,9 @@ __all__ = [
     "ApiError",
     "Client",
     "decode_features",
+    "decode_mask",
     "label_masks",
+    "mask_prompt",
     "rle_decode",
 ]
 
@@ -902,6 +906,665 @@ def _packed(color: str) -> int:
         raise ValueError(f"a colour must be #rrggbb, got {color!r}")
     red, green, blue = int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
     return (red << 16) | (green << 8) | blue
+
+
+# -- generated masks ---------------------------------------------------------
+
+_MASK_PALETTE_31: tuple[tuple[int, int, int], ...] = tuple(
+    (85 * red, 85 * green, 85 * blue)
+    for red in range(4)
+    for green in range(4)
+    for blue in range(4)
+    if (red + green + blue) % 2 == 0 and (red, green, blue) != (0, 0, 0)
+)
+"""The 31 flat colours an instance answer may use, in ascending lattice order.
+
+Every channel is a multiple of 85, so two neighbouring colours are at least 85 apart in one channel
+and further apart in Euclidean RGB; a picture that drifts a little stays nearer its own colour than
+any other. Black is not here: it is the background, and it is what a caller's answer is classified
+against besides these.
+"""
+
+_GWHS_SEMANTIC_RGB: dict[str, tuple[int, int, int]] = {
+    "green wheat spikelet": (0, 170, 0),
+    "bleached wheat spikelet": (0, 255, 255),
+    "black spotted wheat spikelet": (85, 0, 85),
+    "brown wheat spikelet": (0, 170, 170),
+    "blackened wheat spikelet": (0, 0, 170),
+}
+"""The GWHS annotation's own five classes, by casefolded name, with the colour each one has.
+
+A prompt naming only these classes keeps the dataset's colours, because an answer is worth
+comparing with a published mask only when a class is the same colour in both.
+"""
+
+_MASK_MAX_CLASSES = 9
+"""The most semantic classes one prompt asks for.
+
+Past a handful of colours a generated picture blends or drops classes rather than drawing them, and
+a palette longer than this stops being readable at a glance.
+"""
+
+
+def mask_prompt(classes: str | Sequence[str], task: str = "semantic") -> dict[str, Any]:
+    """Write the segmentation prompt a hosted image model needs.
+
+    Parameters
+    ----------
+    classes : str or sequence of str
+        The categories to draw. A semantic request takes one comma-separated string —
+        ``"wheat head, wheat leaf, wheat stem"`` — or a sequence of up to nine distinct names. An
+        instance request takes one category only, because one prompt asks for every instance of one
+        thing.
+    task : str, optional
+        ``"semantic"`` paints one flat colour per class; ``"instance"`` paints one flat colour per
+        object. Any other value is refused.
+
+    Returns
+    -------
+    dict
+        ``task``, the ``prompt`` to send as the model's ``prompt`` parameter, and the ``palette``
+        the answer is read with: one ``{"category", "rgb"}`` entry per class in the order asked, or
+        the whole 31-colour lattice for an instance request.
+
+    Raises
+    ------
+    ValueError
+        The task is neither name, a class name is empty or repeated, a semantic request asks for
+        more than nine classes, or an instance request is given more than one category.
+
+    Notes
+    -----
+    Each class is bound to one fixed colour so the answer can be read back without guessing: the
+    five GWHS classes keep the dataset's own colours, and any other list is bound to the first
+    colours of the lattice an instance answer uses. The prompt asks for exact flat values with no
+    shading, no gradients and no anti-aliasing, because the answer is read by colour.
+
+    The prompt and the palette are written together, so the model and :func:`decode_mask` cannot
+    disagree about which colour means which class.
+    """
+    if task not in {"semantic", "instance"}:
+        raise ValueError(f"task must be 'semantic' or 'instance', not {task!r}")
+    bindings = _semantic_bindings(classes) if task == "semantic" else _instance_bindings(classes)
+    if task == "semantic":
+        clauses = [
+            f"every {name} pixel with flat solid RGB({red}, {green}, {blue})"
+            for name, (red, green, blue) in bindings
+        ]
+        prompt = (
+            "Generate a pixel-aligned semantic segmentation map of the input image. "
+            f"Fill {_joined_clauses(clauses)}. Fill all other pixels with flat solid RGB(0, 0, 0). "
+            "Use exact flat RGB values only, with no shading, no gradients, no anti-aliasing, "
+            "and no text."
+        )
+    else:
+        target = bindings[0][0]
+        rgb_list = ", ".join(
+            f"RGB({red}, {green}, {blue})" for red, green, blue in _MASK_PALETTE_31
+        )
+        prompt = (
+            f"Generate a pixel-aligned instance segmentation map of every visible {target} in the "
+            "input image. Fill all background pixels with flat solid RGB(0, 0, 0). Assign each "
+            f"distinct {target} instance a different flat solid color chosen strictly from this "
+            f"RGB list: {rgb_list}. Use exact flat RGB values only, with no shading, no gradients, "
+            f"no anti-aliasing, and no text. Adjacent or touching {target} instances must use "
+            "different RGB values from the list and be separated cleanly without color blending; "
+            "preserve exact object silhouettes and positions."
+        )
+    return {
+        "task": task,
+        "prompt": prompt,
+        "palette": [
+            {"category": name, "rgb": [red, green, blue]} for name, (red, green, blue) in bindings
+        ],
+    }
+
+
+def _semantic_bindings(classes: str | Sequence[str]) -> list[tuple[str, tuple[int, int, int]]]:
+    """Bind each semantic class to the flat colour the prompt asks for it.
+
+    Parameters
+    ----------
+    classes : str or sequence of str
+        The classes to draw, as the caller wrote them.
+
+    Returns
+    -------
+    list of (str, (int, int, int))
+        One ``(name, rgb)`` pair per class, in the order asked.
+
+    Raises
+    ------
+    ValueError
+        A name is empty or repeated, or there are more than nine of them.
+    """
+    if isinstance(classes, str):
+        names = [name.strip() for name in classes.split(",")]
+    else:
+        names = [name.strip() for name in classes]
+    if not names or any(not name for name in names):
+        raise ValueError("a semantic class name must not be empty")
+    if len(names) > _MASK_MAX_CLASSES:
+        raise ValueError(f"semantic takes at most {_MASK_MAX_CLASSES} classes, got {len(names)}")
+    folded = [name.casefold() for name in names]
+    if len(set(folded)) != len(folded):
+        raise ValueError("semantic classes must be distinct")
+    if all(name in _GWHS_SEMANTIC_RGB for name in folded):
+        return [(name, _GWHS_SEMANTIC_RGB[name.casefold()]) for name in names]
+    return [(name, _MASK_PALETTE_31[index]) for index, name in enumerate(names)]
+
+
+def _instance_bindings(classes: str | Sequence[str]) -> list[tuple[str, tuple[int, int, int]]]:
+    """Bind an instance request's one category to the whole lattice.
+
+    Parameters
+    ----------
+    classes : str or sequence of str
+        The category to draw every instance of.
+
+    Returns
+    -------
+    list of (str, (int, int, int))
+        The category repeated once per lattice colour, so the palette the answer is read with is
+        the same 31 entries the prompt lists.
+
+    Raises
+    ------
+    ValueError
+        The value is not one category: a comma-separated string, an empty name, or a sequence that
+        holds anything but exactly one name.
+    """
+    if isinstance(classes, str):
+        target = classes.strip()
+    else:
+        names = list(classes)
+        if len(names) != 1:
+            raise ValueError(f"instance takes exactly one category, got {len(names)}")
+        target = names[0].strip()
+    if "," in target:
+        raise ValueError("instance takes one category, not a comma-separated list")
+    if not target:
+        raise ValueError("instance needs one category")
+    return [(target, colour) for colour in _MASK_PALETTE_31]
+
+
+def _joined_clauses(clauses: Sequence[str]) -> str:
+    """Join clauses the way an English sentence carries a list.
+
+    Parameters
+    ----------
+    clauses : sequence of str
+        One clause per class, in the order asked.
+
+    Returns
+    -------
+    str
+        The clause alone, two clauses joined by ``and``, or more joined with commas and a final
+        ``, and``.
+    """
+    if len(clauses) == 1:
+        return clauses[0]
+    if len(clauses) == 2:
+        return f"{clauses[0]} and {clauses[1]}"
+    return f"{', '.join(clauses[:-1])}, and {clauses[-1]}"
+
+
+def decode_mask(
+    answer: Mapping[str, Any] | Image.Image | np.ndarray,
+    spec: Mapping[str, Any],
+    *,
+    threshold: float = 56.0,
+    min_pixels: int = 5,
+    median: int = 0,
+    size: tuple[int, int] | None = None,
+) -> list[dict[str, Any]]:
+    """Read a flat-colour segmentation picture back into objects.
+
+    Parameters
+    ----------
+    answer : mapping or PIL.Image.Image or numpy.ndarray
+        A prediction whose ``image`` carries the picture, or the picture itself as a Pillow image
+        or an ``(height, width, 3)`` uint8 array. A mapping's ``image.picture`` is used when it is
+        there, so an answer this client already decoded is not decoded twice.
+    spec : mapping
+        What :func:`mask_prompt` returned: the ``task`` and the ``palette`` naming each colour.
+    threshold : float, optional
+        How far a pixel may sit from a palette colour, in Euclidean RGB distance, and still count.
+        The default of 56 is a third of the distance between neighbouring lattice colours: a
+        generated picture is close to the flat colour it was asked for, not exact. Zero accepts
+        only an exact match.
+    min_pixels : int, optional
+        The smallest connected component an instance answer keeps, in pixels at the picture's own
+        size.
+    median : int, optional
+        An odd window of 3 or more, applied per channel before classification, for a picture whose
+        colours are noisy at the edges. ``0`` reads the picture as it arrived.
+    size : tuple of int or None, optional
+        ``(width, height)`` to report the objects in. ``None`` takes it from the answer's ``frame``
+        where that records the picture the model was given, and otherwise uses the picture's own
+        size.
+
+    Returns
+    -------
+    list of dict
+        One object per nonempty class or instance, in palette or instance order, each with the same
+        ``category``, ``bbox``, ``score``, ``area`` and ``mask`` an object of this API carries:
+        ``mask`` is a ``(height, width)`` boolean array, ``bbox`` is ``[x, y, width, height]``, and
+        ``score`` is the mean colour confidence over the object's pixels.
+
+    Raises
+    ------
+    ValueError
+        A parameter is outside its range, the spec names no task or no palette, or the answer is
+        not a picture this function can read.
+
+    Notes
+    -----
+    The picture is classified by nearest-colour distance against black and the spec's palette, so
+    nothing here knows how the model drew it. A semantic answer keeps one label per class; an
+    instance answer takes every 8-connected component of at least ``min_pixels``, and the surviving
+    components of one colour share one object, because a generated picture may split a body it
+    occluded. The components are found without a dependency: this client is numpy, requests and
+    Pillow, and stays that way.
+    """
+    if threshold < 0:
+        raise ValueError(f"threshold must be zero or positive, got {threshold}")
+    if min_pixels < 1:
+        raise ValueError(f"min_pixels must be at least 1, got {min_pixels}")
+    if median != 0 and (median < 3 or median % 2 == 0):
+        raise ValueError(f"median must be 0 or an odd number from 3, got {median}")
+    task = spec.get("task")
+    if task not in {"semantic", "instance"}:
+        raise ValueError(f"spec.task must be 'semantic' or 'instance', not {task!r}")
+    categories, colours = _mask_palette(spec)
+
+    pixels = _mask_pixels(answer, median)
+    frame = answer.get("frame") if isinstance(answer, Mapping) else None
+    width, height = _mask_target(size, frame, (pixels.shape[1], pixels.shape[0]))
+    labels, confidence = _nearest_colour(pixels, colours, threshold)
+    if task == "semantic":
+        return _semantic_objects(labels, confidence, categories, width, height)
+    return _instance_objects(labels, confidence, categories, width, height, min_pixels)
+
+
+def _mask_palette(spec: Mapping[str, Any]) -> tuple[list[str], list[tuple[int, int, int]]]:
+    """Read the palette a spec carries, with black in front as the background.
+
+    Parameters
+    ----------
+    spec : mapping
+        A :func:`mask_prompt` answer.
+
+    Returns
+    -------
+    tuple of (list of str, list of (int, int, int))
+        The category of each palette entry in order, and the colours to classify against — black
+        first, so a palette entry's label is its position in this list.
+
+    Raises
+    ------
+    ValueError
+        The spec carries no palette, or an entry is not a mapping with three integer channels.
+    """
+    entries = spec.get("palette")
+    if not isinstance(entries, (list, tuple)) or not entries:
+        raise ValueError("spec.palette must list at least one category")
+    categories: list[str] = []
+    colours: list[tuple[int, int, int]] = [(0, 0, 0)]
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"a palette entry must be a mapping, not {entry!r}")
+        rgb = entry.get("rgb")
+        if not isinstance(rgb, (list, tuple)) or len(rgb) != 3:
+            raise ValueError(f"a palette entry needs an rgb triple, not {rgb!r}")
+        try:
+            colour = (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+        except (TypeError, ValueError):
+            raise ValueError(f"a palette entry needs three integers, not {rgb!r}") from None
+        categories.append(str(entry.get("category", "")))
+        colours.append(colour)
+    return categories, colours
+
+
+def _mask_pixels(answer: Mapping[str, Any] | Image.Image | np.ndarray, median: int) -> np.ndarray:
+    """Read an answer as a ``(height, width, 3)`` uint8 array, smoothing it where asked.
+
+    Parameters
+    ----------
+    answer : mapping or PIL.Image.Image or numpy.ndarray
+        The answer :func:`decode_mask` was given.
+    median : int
+        The window of the median filter, or ``0`` for none.
+
+    Returns
+    -------
+    numpy.ndarray
+        RGB pixels, row-major.
+
+    Raises
+    ------
+    ValueError
+        The answer carries no readable picture, or an array answer is not
+        ``(height, width, 3)`` or ``(height, width, 4)`` uint8.
+    """
+    if isinstance(answer, Image.Image):
+        pixels = np.array(answer.convert("RGB"), dtype=np.uint8)
+    elif isinstance(answer, np.ndarray):
+        if answer.dtype != np.uint8 or answer.ndim != 3 or answer.shape[2] not in (3, 4):
+            raise ValueError(
+                "an array answer must be (height, width, 3) or (height, width, 4) uint8, "
+                f"not {answer.dtype} {answer.shape}"
+            )
+        pixels = np.ascontiguousarray(answer[..., :3])
+    elif isinstance(answer, Mapping):
+        image = answer.get("image")
+        if not isinstance(image, Mapping):
+            raise ValueError("answer carries no image object to decode")
+        picture = image.get("picture")
+        if not isinstance(picture, Image.Image):
+            picture = decode_image(image, answer.get("frame"))
+        pixels = np.array(picture.convert("RGB"), dtype=np.uint8)
+    else:
+        raise ValueError(
+            f"an answer must be a mapping, a Pillow image or an array, not {type(answer).__name__}"
+        )
+    if median >= 3:
+        pixels = np.array(
+            Image.fromarray(pixels).filter(ImageFilter.MedianFilter(size=median)), dtype=np.uint8
+        )
+    return pixels
+
+
+def _mask_target(
+    size: tuple[int, int] | None, frame: object, picture: tuple[int, int]
+) -> tuple[int, int]:
+    """Work out the ``(width, height)`` the objects are reported in.
+
+    Parameters
+    ----------
+    size : tuple of int or None
+        The caller's own target, which wins over everything else.
+    frame : object
+        The answer's ``frame`` record, where it has one.
+    picture : tuple of int
+        The picture's own ``(width, height)``.
+
+    Returns
+    -------
+    tuple of int
+        The width and height to report in.
+
+    Raises
+    ------
+    ValueError
+        The caller's own size is not two positive integers.
+    """
+    if size is not None:
+        width, height = int(size[0]), int(size[1])
+        if width <= 0 or height <= 0:
+            raise ValueError(f"size must be two positive integers, got {size!r}")
+        return width, height
+    if isinstance(frame, Mapping):
+        frame_width, frame_height = frame.get("width"), frame.get("height")
+        if (
+            isinstance(frame_width, int)
+            and not isinstance(frame_width, bool)
+            and frame_width > 0
+            and isinstance(frame_height, int)
+            and not isinstance(frame_height, bool)
+            and frame_height > 0
+        ):
+            return frame_width, frame_height
+    return picture
+
+
+def _nearest_colour(
+    pixels: np.ndarray, colours: Sequence[tuple[int, int, int]], threshold: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Classify every pixel as the nearest palette colour, or as background.
+
+    Parameters
+    ----------
+    pixels : numpy.ndarray
+        ``(height, width, 3)`` uint8 RGB.
+    colours : sequence of (int, int, int)
+        Black first, then one entry per class, in palette order.
+    threshold : float
+        The largest Euclidean distance that still counts as that colour.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The ``(height, width)`` int32 label map — ``0`` is background and ``k`` is ``colours[k]`` —
+        and the ``(height, width)`` float32 confidence map, ``1.0`` at an exact colour and ``0.0``
+        outside the threshold.
+
+    Notes
+    -----
+    One palette row at a time, so no ``pixels × palette`` distance array is ever built. The squared
+    distance is an integer, which is exact; only the final root and the confidence are floating.
+    """
+    height, width = pixels.shape[:2]
+    flat = pixels.reshape(-1, 3).astype(np.int16)
+    best = np.full(flat.shape[0], 3 * 255 * 255 + 1, dtype=np.int32)
+    nearest = np.zeros(flat.shape[0], dtype=np.int32)
+    for index, (red, green, blue) in enumerate(colours):
+        delta = flat - np.array([red, green, blue], dtype=np.int16)
+        squared = delta[:, 0].astype(np.int32) ** 2
+        squared += delta[:, 1].astype(np.int32) ** 2
+        squared += delta[:, 2].astype(np.int32) ** 2
+        closer = squared < best
+        best[closer] = squared[closer]
+        nearest[closer] = index
+    distance = np.sqrt(best.astype(np.float64))
+    labels = np.where((nearest > 0) & (distance <= threshold), nearest, 0).astype(np.int32)
+    if threshold > 0.0:
+        confidence = np.clip(1.0 - distance / threshold, 0.0, 1.0)
+    else:
+        confidence = np.ones_like(distance)
+    confidence[labels == 0] = 0.0
+    return labels.reshape(height, width), confidence.astype(np.float32).reshape(height, width)
+
+
+def _resize_nearest(values: np.ndarray, width: int, height: int) -> np.ndarray:
+    """Resize a label or confidence map without inventing a value between its entries.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        A two-dimensional integer or floating map.
+    width : int
+        The target width.
+    height : int
+        The target height.
+
+    Returns
+    -------
+    numpy.ndarray
+        The same map at the target size, sampled nearest, or ``values`` itself where it already has
+        that size.
+
+    Notes
+    -----
+    The source pixel of target index ``i`` is ``i * source // target``, which is the mapping the
+    JavaScript and Java clients use. Pillow's own ``NEAREST`` is centre-aligned and would pick
+    different pixels, so two clients reading one answer would report different areas.
+    """
+    if values.shape[:2] == (height, width):
+        return values
+    source_height, source_width = values.shape[:2]
+    rows = np.arange(height) * source_height // height
+    columns = np.arange(width) * source_width // width
+    return values[np.ix_(rows, columns)]
+
+
+def _semantic_objects(
+    labels: np.ndarray,
+    confidence: np.ndarray,
+    categories: Sequence[str],
+    width: int,
+    height: int,
+) -> list[dict[str, Any]]:
+    """Turn a classified picture into one object per nonempty class.
+
+    Parameters
+    ----------
+    labels : numpy.ndarray
+        The label map, at the picture's own size.
+    confidence : numpy.ndarray
+        The confidence map, at the same size.
+    categories : sequence of str
+        One name per palette entry, in label order.
+    width : int
+        The width to report in.
+    height : int
+        The height to report in.
+
+    Returns
+    -------
+    list of dict
+        The objects, in palette order.
+    """
+    labels = _resize_nearest(labels, width, height)
+    confidence = _resize_nearest(confidence, width, height)
+    objects: list[dict[str, Any]] = []
+    for index, category in enumerate(categories, start=1):
+        mask = labels == index
+        if mask.any():
+            objects.append(_mask_object(category, mask, confidence))
+    return objects
+
+
+def _instance_objects(
+    labels: np.ndarray,
+    confidence: np.ndarray,
+    categories: Sequence[str],
+    width: int,
+    height: int,
+    min_pixels: int,
+) -> list[dict[str, Any]]:
+    """Turn a classified picture into one object per colour that kept a component.
+
+    Parameters
+    ----------
+    labels : numpy.ndarray
+        The label map, at the picture's own size.
+    confidence : numpy.ndarray
+        The confidence map, at the same size.
+    categories : sequence of str
+        The palette's categories; an instance request names the same one in every entry.
+    width : int
+        The width to report in.
+    height : int
+        The height to report in.
+    min_pixels : int
+        The smallest component to keep, at the picture's own size.
+
+    Returns
+    -------
+    list of dict
+        The objects, in instance order. A colour whose every component is smaller than
+        ``min_pixels`` contributes nothing.
+    """
+    instances = np.zeros(labels.shape, dtype=np.int32)
+    identifier = 0
+    for index in range(1, len(categories) + 1):
+        colour = labels == index
+        if not colour.any():
+            continue
+        components, count = _components(colour)
+        if not count:
+            continue
+        sizes = np.bincount(components.ravel(), minlength=count + 1)
+        keeps = sizes >= min_pixels
+        keeps[0] = False
+        if not keeps.any():
+            continue
+        identifier += 1
+        instances[keeps[components]] = identifier
+    if not identifier:
+        return []
+    instances = _resize_nearest(instances, width, height)
+    confidence = _resize_nearest(confidence, width, height)
+    objects: list[dict[str, Any]] = []
+    for instance in range(1, identifier + 1):
+        mask = instances == instance
+        if mask.any():
+            objects.append(_mask_object(categories[0], mask, confidence))
+    return objects
+
+
+def _components(mask: np.ndarray) -> tuple[np.ndarray, int]:
+    """Label the 8-connected components of a boolean mask.
+
+    Parameters
+    ----------
+    mask : numpy.ndarray
+        A two-dimensional boolean array.
+
+    Returns
+    -------
+    tuple of (numpy.ndarray, int)
+        An int32 array of the same shape, ``0`` where the mask is false and ``1..count`` per
+        component, and how many components there are.
+
+    Notes
+    -----
+    An iterative flood fill over the mask's own foreground pixels, so the cost follows the pixels
+    set rather than the picture's area and no dependency is needed for it. Eight-connectivity is
+    what a segformer's diagonal edge needs: two pixels meeting at a corner are one body, not two.
+    """
+    height, width = mask.shape
+    inside = mask.tobytes()
+    labels = [0] * (height * width)
+    count = 0
+    for start in np.flatnonzero(mask).tolist():
+        if labels[start]:
+            continue
+        count += 1
+        labels[start] = count
+        stack = [start]
+        while stack:
+            position = stack.pop()
+            row, column = divmod(position, width)
+            for neighbour_row in range(max(0, row - 1), min(height, row + 2)):
+                for neighbour_column in range(max(0, column - 1), min(width, column + 2)):
+                    neighbour = neighbour_row * width + neighbour_column
+                    if inside[neighbour] and not labels[neighbour]:
+                        labels[neighbour] = count
+                        stack.append(neighbour)
+    return np.asarray(labels, dtype=np.int32).reshape(height, width), count
+
+
+def _mask_object(category: str, mask: np.ndarray, confidence: np.ndarray) -> dict[str, Any]:
+    """Describe one mask in the shape every object in this API has.
+
+    Parameters
+    ----------
+    category : str
+        The class or instance name.
+    mask : numpy.ndarray
+        A ``(height, width)`` boolean array holding at least one pixel.
+    confidence : numpy.ndarray
+        The confidence map, at the mask's size.
+
+    Returns
+    -------
+    dict
+        ``category``, ``bbox`` as ``[x, y, width, height]`` floats, ``score`` as the mean
+        confidence over the mask, ``area`` in pixels, and the boolean ``mask`` itself.
+    """
+    rows = np.flatnonzero(mask.any(axis=1))
+    columns = np.flatnonzero(mask.any(axis=0))
+    top, bottom = int(rows[0]), int(rows[-1])
+    left, right = int(columns[0]), int(columns[-1])
+    return {
+        "category": category,
+        "bbox": [float(left), float(top), float(right - left + 1), float(bottom - top + 1)],
+        "score": float(confidence[mask].mean()),
+        "area": int(mask.sum()),
+        "mask": mask,
+    }
 
 
 def decode_features(field: Mapping[str, Any]) -> np.ndarray:

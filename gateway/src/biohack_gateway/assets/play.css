@@ -336,6 +336,47 @@ body {
   box-shadow: 0 0 0 1px var(--line);
 }
 
+/* Mask mode is a property of one parameter's row, not a row of the form: the checkbox sits beside
+   the field it rewrites, and the two controls it opens take the control column under it — a class
+   list is a sentence, and a task is two words. When it is on, the free-text field it replaced is
+   hidden and only the class list is typed. */
+#play #parameters .mask-mode {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9em;
+  font-weight: 400;
+  cursor: pointer;
+}
+#play #parameters .mask {
+  flex: 1 1 14rem;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+/* Only the mask row wraps: its two controls are a small group a phone can put on two lines, while a
+   geometry list and its switch must stay on one. */
+#play #parameters > label > .control.mask-row {
+  flex-wrap: wrap;
+}
+#play #parameters .mask[hidden] {
+  display: none;
+}
+#play #parameters .mask .seg {
+  justify-self: start;
+}
+#play #parameters .mask-label {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+#play #parameters .mask input[type="text"] {
+  width: 100%;
+  max-width: 34rem;
+}
+
 /* A text parameter is a sentence rather than a token: it is the one control a reader types into, and
    one line of it is a field nobody can read back. The rule is by declared type, not by name — a
    model this page has never heard of gets the same treatment for the same reason. Every other kind
@@ -371,12 +412,6 @@ body {
 }
 #play #examples button:hover {
   border-color: var(--ink);
-}
-/* A chip whose call cannot answer while the GPU backend is stopped: an upload is not cached, so the
-   chip stays pressable — the controls and the command line are still the lesson — but says so. */
-#play #examples button.needs-gpu {
-  opacity: 0.55;
-  border-style: dashed;
 }
 
 /* The result. The canvas is black until an image is drawn on it, so it stays hidden until there is

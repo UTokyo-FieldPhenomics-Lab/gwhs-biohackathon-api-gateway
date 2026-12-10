@@ -14,7 +14,16 @@
 
 import sharp from "sharp";
 
-import {ApiError, Client as Core, decode_features, label_masks, rle_decode} from "./global-wheat.js";
+import {
+  ApiError,
+  Client as Core,
+  decode_features,
+  decode_image,
+  decode_mask as decode_mask_core,
+  label_masks,
+  mask_prompt,
+  rle_decode,
+} from "./global-wheat.js";
 
 const QUALITY = 90;
 
@@ -71,6 +80,69 @@ async function crop(bytes, mediaType, frame) {
     .toBuffer();
 }
 
+/**
+ * Read a picture answer's pixels through `sharp`, as three channels.
+ *
+ * `.toColourspace("srgb")` gives a grayscale answer the three channels the mask matcher expects,
+ * and `.removeAlpha()` drops a fourth, so a PNG with transparency and a palette PNG take the same
+ * path.
+ * @param {Uint8Array} bytes The encoded picture.
+ * @returns {Promise<{data: Buffer, width: number, height: number}>}
+ */
+async function image_pixels(bytes) {
+  const {data, info} = await sharp(Buffer.from(bytes))
+    .toColourspace("srgb")
+    .removeAlpha()
+    .raw()
+    .toBuffer({resolveWithObject: true});
+  return {data, width: info.width, height: info.height};
+}
+
+/**
+ * Decode a generated mask from raw pixels or from the answer that carries its picture.
+ *
+ * Pixels pass straight through to the core. An answer is decoded first: its picture if the client
+ * already cropped one, otherwise the decoded file cut back to `frame`. The mask then defaults to
+ * the frame's size, so a decoded instance mask lines up with the picture the model was given
+ * rather than with the canvas it returned.
+ * @param {{data: Uint8Array|Uint8ClampedArray, width: number, height: number}|object} source
+ *   Pixels, or a prediction answer with `image` and optionally `frame`.
+ * @param {{task: string, palette: object[]}} spec The answer of `mask_prompt`.
+ * @param {object} [options] The core's `threshold`, `min_pixels`, `median` and `size`.
+ * @returns {Promise<object[]>} One object per class or instance, as the core returns them.
+ */
+async function decode_mask(source, spec, options = {}) {
+  if (is_pixels(source)) return decode_mask_core(source, spec, options);
+  const image = source?.image;
+  if (!image || typeof image !== "object") {
+    throw new TypeError("source must be pixels or an answer with image");
+  }
+  let bytes;
+  if (image.picture instanceof Uint8Array) {
+    bytes = image.picture;
+  } else {
+    bytes = decode_image(image);
+    if (source.frame) bytes = await crop(bytes, image.media_type, source.frame);
+  }
+  const pixels = await image_pixels(bytes);
+  const size = options.size ?? (source.frame ? [source.frame.width, source.frame.height] : null);
+  return decode_mask_core(pixels, spec, {...options, size});
+}
+
+/**
+ * Whether a value is already a pixel frame rather than an answer.
+ * @param {*} source
+ * @returns {boolean}
+ */
+function is_pixels(source) {
+  return (
+    source != null &&
+    (source.data instanceof Uint8Array || source.data instanceof Uint8ClampedArray) &&
+    Number.isInteger(source.width) &&
+    Number.isInteger(source.height)
+  );
+}
+
 /** A client that resizes an upload and crops a picture answer, with `sharp`. */
 class Client extends Core {
   /**
@@ -82,7 +154,29 @@ class Client extends Core {
   }
 }
 
-const api = {ApiError, Client, crop, decode_features, label_masks, rle_decode, resize};
+const api = {
+  ApiError,
+  Client,
+  crop,
+  decode_features,
+  decode_image,
+  decode_mask,
+  label_masks,
+  mask_prompt,
+  resize,
+  rle_decode,
+};
 
-export {ApiError, Client, crop, decode_features, label_masks, rle_decode, resize};
+export {
+  ApiError,
+  Client,
+  crop,
+  decode_features,
+  decode_image,
+  decode_mask,
+  label_masks,
+  mask_prompt,
+  resize,
+  rle_decode,
+};
 export default api;

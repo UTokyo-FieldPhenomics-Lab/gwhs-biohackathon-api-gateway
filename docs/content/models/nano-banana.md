@@ -42,7 +42,7 @@ one 1K picture on 3 or 2.1 is one, a 2K picture costs 1.5, one on `nano-banana-2
 
 **[Try the 3](https://api.global-wheat.com/play?model=nano-banana-3)** — it is selected already,
 and the image's photograph is what the prompt changes. The `results` eye shows the picture the model
-produced.
+produced; **Mask mode** asks for exact-colour masks and shows them as objects over the photograph.
 
 ## When to use it
 
@@ -58,9 +58,10 @@ produced.
 **Not for**
 
 - **Measurements.** A count, a mask or a diagnosis it gives you is a description of an image it drew.
-  The masks and boxes in the cards above are drawn pixels, not `objects`; they are not a count, an
-  area or a score. Use [`tasselnetv4`](tasselnetv4.md), [`sam3.1-meta`](sam3.1-meta.md) or
-  [`gwfss-segformer-b4`](gwfss-segformer-b4.md) for numbers and geometry.
+  The masks and boxes in the cards above are drawn pixels, not `objects`. `decode_mask` can read a
+  mask picture back into `objects` on your machine, but it is still a reading of generated pixels —
+  not a count, an area or a score. Use [`tasselnetv4`](tasselnetv4.md), [`sam3.1-meta`](sam3.1-meta.md)
+  or [`gwfss-segformer-b4`](gwfss-segformer-b4.md) for numbers and geometry.
 - **One-detail edits.** One awn, one lesion or one label is beyond what one prompt and one generation
   will reliably give you.
 - **Treating an aligned answer as a measurement.** `frame` makes the answer the same shape as yours and
@@ -168,6 +169,49 @@ The same call with an annotation prompt — “generate segmentation masks for w
 image” or “draw a red bounding box around every wheat head” — returns a picture with the masks or boxes
 drawn into it. They are pixels, not `objects`: the answer's list is empty, and nothing in it is a
 measurement.
+
+### Masks as objects
+
+A mask prompt can also come back as data. `mask_prompt` binds each class to one exact RGB value and
+writes the instruction; `decode_mask` reads those colours out of the returned picture, on your
+machine, at the size of the image you sent:
+
+=== "Python"
+
+    ```python
+    from global_wheat import decode_mask, mask_prompt
+
+    spec = mask_prompt("wheat head, wheat leaf, wheat stem")   # task="instance" for instances
+    answer = client.predict("nano-banana-3", "gwfss", 4, prompt=spec["prompt"], image_size="1K")
+    objects = decode_mask(answer, spec)
+    ```
+
+=== "JavaScript"
+
+    ```js
+    import {decode_mask, mask_prompt} from "https://docs.global-wheat.com/clients/global-wheat.web.js";
+
+    const spec = mask_prompt("wheat head, wheat leaf, wheat stem");   // "instance" for instances
+    const answer = await client.predict("nano-banana-3", "gwfss", 4, {
+      prompt: spec.prompt, image_size: "1K",
+    });
+    const objects = await decode_mask(answer, spec);
+    ```
+
+=== "Java"
+
+    ```java
+    Map<String, Object> spec = GlobalWheat.mask_prompt("wheat head, wheat leaf, wheat stem");
+    Map<String, Object> answer = client.predict("nano-banana-3", "gwfss", 4,
+        Map.of("prompt", spec.get("prompt"), "image_size", "1K"));
+    List<Map<String, Object>> objects = GlobalWheat.decode_mask(answer, spec);
+    ```
+
+Those objects have the same `bbox`, `mask`, `score` and `area` fields as a segmentation model's. The
+decoding is a client-side reading of pixels the model drew: `score` is how closely a colour matched,
+not a confidence, and a fine boundary is never more accurate than the generation. For fine leaf and
+stem separation or spikelet boundaries, [`sprout2`](sprout.md) is trained on the annotation and
+answers the same fields.
 
 ## Parameters
 

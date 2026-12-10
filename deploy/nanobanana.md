@@ -146,16 +146,30 @@ wait instead of spending a credit. The key is the query exactly as the page spel
 parameter's declared default is sent, so `aspect_ratio=auto` belongs in it, and the page encodes a
 space as `+` because it builds the query with `URLSearchParams`. The cache normalizes the order of the
 parameters and nothing else, so a warm call written with `%20` files an entry the chips never ask for.
-Warm both chips once after a deployment whose cache entries are gone:
+Warm both Mask-mode chips once after a deployment whose cache entries are gone, and require
+`cached: true` on the second call to prove the exact `URLSearchParams` key is stored:
 
 ```sh
-for row in "gwfss 3 generate+segmentation+masks+for+wheat+head+in+the+proposed+image" \
-           "gwhs 4 generate+instance+segmentation+masks+for+wheat+spikelets+in+the+proposed+image"; do
-  set -- $row
-  curl -s -H "X-API-Key: $KEY" -X POST \
-    "https://api.global-wheat.com/models/nano-banana-3/predict?prompt=$3&aspect_ratio=auto&image_size=1K" \
-    -H "Content-Type: application/json" -d "{\"dataset\":\"$1\",\"row\":$2}" -o "/tmp/chip-$1-$2.json"
-done
+PYTHONPATH=clients/python uv run --project clients/python python - <<'PY'
+import os, urllib.parse, requests
+from global_wheat import mask_prompt
+
+api = os.environ.get("GLOBAL_WHEAT_API", "https://api.global-wheat.com")
+headers = {"X-API-Key": os.environ["GLOBAL_WHEAT_API_KEY"]}
+chips = [
+    ("gwfss", 4, mask_prompt("wheat head, wheat leaf, wheat stem", task="semantic")["prompt"]),
+    ("gwhs", 133, mask_prompt("wheat spikelet", task="instance")["prompt"]),
+]
+for dataset, row, prompt in chips:
+    query = urllib.parse.urlencode({"prompt": prompt, "aspect_ratio": "auto", "image_size": "1K"})
+    url = f"{api}/models/nano-banana-3/predict?{query}"
+    for attempt in (1, 2):
+        r = requests.post(url, headers=headers, json={"dataset": dataset, "row": row}, timeout=180)
+        r.raise_for_status()
+        body = r.json()
+        print(f"{dataset}/{row} pass {attempt}: cached={body.get('cached', False)}")
+    assert body.get("cached") is True
+PY
 ```
 
 The body carries `objects: []`, one `image` whose `data` decodes to a PNG, and a line in

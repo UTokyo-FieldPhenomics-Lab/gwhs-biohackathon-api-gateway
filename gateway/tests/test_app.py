@@ -459,10 +459,9 @@ def test_the_model_page_names_no_model_and_no_parameter_outside_its_presets(
     quietly.
     """
     page = client.get(PLAY_PATH).text
-    # The preset area rather than the table alone: the example photographs and the helper that
-    # returns their entries are part of the same bounded exception, and an id or a parameter name
-    # anywhere outside it is the invariant broken.
-    start = page.index("const DEMO_IMAGE_PREFIX")
+    # The preset table is the bounded exception: an id or a parameter name anywhere outside it is
+    # the invariant broken.
+    start = page.index("const MODEL_PRESETS")
     end = page.index("let view = {...VIEW_BASE};")
     presets, rest = page[start:end], page[:start] + page[end:]
 
@@ -472,13 +471,16 @@ def test_the_model_page_names_no_model_and_no_parameter_outside_its_presets(
         "internvl-u",
         "dinov3-vitl16",
         "dinov3-vith16plus",
-        "prompt",
-        "confidence_threshold",
-        "imgsz",
     )
     for name in named:
         assert name in presets, f"{name} left the preset area, so this test is stale"
         assert name not in rest, f"{name} appears outside the preset area"
+    # A parameter is named only as an example writes it: a key. Mask mode calls the client's
+    # `mask_prompt` and `decode_mask`, and those names are not a model's parameter — the page still
+    # takes the class list and writes the instruction into whichever declared field it found.
+    for name in ("prompt", "confidence_threshold", "imgsz"):
+        assert f"{name}:" in presets, f"{name} left the preset area, so this test is stale"
+        assert f"{name}:" not in rest, f"{name} appears outside the preset area"
     assert "/models/" in page and "/datasets/" in page  # it asks the surface instead
 
 
@@ -663,6 +665,108 @@ def test_the_model_page_offers_an_examples_chip_per_known_call(client: TestClien
     assert "declared.has(name)" in page
 
 
+def test_a_picture_model_can_answer_its_masks_as_objects(client: TestClient) -> None:
+    """Mask mode is the one picture answer that carries geometry, and the client does the decoding.
+
+    Nano Banana draws masks into the picture it returns; the client's `mask_prompt` builds an
+    instruction whose palette is exact, and `decode_mask` reads those colours back into the same
+    `objects` a segmentation model answers — on the reader's machine, at the size of the picture
+    they sent. The mode is a checkbox beside the declared free-text field, and it writes the
+    instruction into that field, so the request, the curl and the client snippets carry no mode of
+    the page's own: `prompt`, `aspect_ratio` and `image_size` are still the whole query.
+    """
+    page = client.get(PLAY_PATH).text
+
+    for id in ("nano-banana-3", "nano-banana-2.1", "nano-banana-2", "nano-banana-pro"):
+        start = page.index(f'"{id}": {{')
+        assert "maskMode: true" in page[start : start + 400], f"{id} lost its mask-mode flag"
+    assert 'typeof GlobalWheat?.mask_prompt === "function"' in page
+    assert 'typeof GlobalWheat?.decode_mask === "function"' in page
+    assert 'check.type = "checkbox";' in page
+    assert "Mask mode" in page
+    # The instruction is the declared field's value, not a parameter beside it.
+    assert 'text.value = problem ? "" : spec.prompt;' in page
+    assert "mask_mode" not in page
+    assert "search.set(field.name, value)" in page
+    # The answer's picture is cropped to the reader's frame, read back, and decoded at their size.
+    assert "GlobalWheat.decode_mask(" in page
+    assert "picturePixels(result), spec, {size: maskSize(answer, image)}" in page
+    assert "frame.width" in page and "image.naturalWidth" in page
+    # The decoded answer opens masks, geometry and the legend; the raw picture is one press away.
+    assert (
+        "view = {...view, image: true, masks: true, geometry: true, legend: true, results: false};"
+        in page
+    )
+    assert 'const decoded = Boolean(maskControls && maskControls.on);' in page
+
+
+def test_mask_mode_replaces_the_prompt_with_a_class_list_the_client_validates(
+    client: TestClient,
+) -> None:
+    """A generated prompt must not be typed: the words and the palette are one decision.
+
+    Checking the box hides the free-text field and shows a task and a class list, so a reader can
+    never edit the 1,000-character RGB instruction and leave the decoder looking for a palette the
+    model was not asked for. `mask_prompt` is the validator — its refusal is the field's title and
+    `aria-invalid`, exactly as a geometry list says why it is not one — and turning the box off puts
+    the reader's own phrase back.
+    """
+    page = client.get(PLAY_PATH).text
+
+    assert 'check.setAttribute("aria-label", "Mask mode");' in page
+    assert 'words.textContent = "Mask mode";' in page
+    assert "the parameter's own label would focus the hidden field instead" in page
+    assert 'segmented({name: "task", default: "semantic"}, ["semantic", "instance"])' in page
+    assert "panel.append(caption(\"task\"), tasks, caption(\"classes\"), classes)" in page
+    assert "text.hidden = state.on;" in page
+    assert "classes.setAttribute(\"aria-invalid\", String(Boolean(problem)));" in page
+    assert "classes.title = problem;" in page
+    assert 'spec = GlobalWheat.mask_prompt(list, task);' in page
+    assert 'classes.value = MASK_START[tasks.value || "semantic"];' in page
+    # The class list is marked rather than silently emptied, and nothing stale is left to send.
+    assert 'if (problem) text.dataset.untouched = "1";' in page
+    assert "text.value = state.phrase;" in page
+
+
+def test_the_two_mask_chips_are_the_calls_their_cache_entries_hold(client: TestClient) -> None:
+    """A mask chip sets a mode as well as a call, and the mode is the one its warm entry used.
+
+    `demo: true` claims the answer is already in the gateway's cache, and the cache key is the exact
+    query: the chip writes the same class list, which builds the same instruction. A chip without a
+    `maskMode` turns the mode off, so one model's examples never leave the previous one's mode on.
+    """
+    page = client.get(PLAY_PATH).text
+
+    assert 'label: "organ masks"' in page
+    assert 'maskMode: {task: "semantic", classes: "wheat head, wheat leaf, wheat stem"}' in page
+    assert 'params: {image_size: "1K"}' in page
+    assert 'label: "spikelet masks"' in page
+    assert 'maskMode: {task: "instance", classes: "wheat spikelet"}' in page
+    assert "if (maskControls) maskControls.apply(example.maskMode || null);" in page
+    assert "if (example.maskMode)" in page
+    # A mask chip is offered only where the controls it writes exist.
+    assert "(!example.maskMode || Boolean(maskControls))" in page
+
+
+def test_a_mask_layer_draws_a_decoded_mask_or_a_prediction_rle(client: TestClient) -> None:
+    """One renderer for the two shapes an object's pixels arrive in.
+
+    A prediction carries COCO `rle` and the page decodes it; Mask mode's client returns `mask`
+    already decoded. Both are row-major 0/1 planes, so the same compositor paints them — and an
+    object with neither is skipped rather than throwing the rest of the answer away.
+    """
+    page = client.get(PLAY_PATH).text
+
+    assert "const maskPlane = (object) =>" in page
+    assert "if (object.mask && object.mask.data" in page
+    assert "GlobalWheat.rle_decode(object.rle.counts, height, width)" in page
+    assert "const drawn = overlayFor(object, colours[order].colour);" in page
+    assert "if (!drawn) return;" in page
+    # A mask prompt's own palette colours a semantic answer, so the overlay matches the picture.
+    assert "const maskPalette = (spec) =>" in page
+    assert "masks ? maskPalette(spec) : palette" in page
+
+
 def test_the_model_page_puts_a_prose_answer_above_the_picture(client: TestClient) -> None:
     """A model that answers in words has its answer above the picture, not under it.
 
@@ -702,13 +806,15 @@ def test_the_model_page_reads_the_image_without_cors(client: TestClient) -> None
     """`data.global-wheat.com` sends no `access-control-allow-origin`, so the image must not ask.
 
     An `<img>` carrying `crossorigin` would not load there at all, and the canvas it is drawn on is
-    tainted either way — which is why the page composites the mask through an offscreen canvas and
-    counts the decoded array rather than reading a pixel back.
+    tainted — which is why the page composites the mask through an offscreen canvas and never reads
+    the photograph back. Mask mode reads the one picture it may: the answer's own `data:` file, on a
+    canvas of its own, to find the colours the client was asked to put there.
     """
     page = client.get(PLAY_PATH).text
 
     assert "crossorigin=" not in page and "crossOrigin" not in page
-    assert "getImageData" not in page
+    assert page.count("getImageData") == 1
+    assert "picturePixels(result)" in page
     assert "putImageData" in page
 
 
@@ -966,60 +1072,16 @@ def test_the_reference_and_the_model_page_share_one_reporter(client: TestClient)
     assert 'CONTAINER = "#play"' in play
 
 
-def test_an_example_photograph_is_fetched_once_and_served_without_a_key(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The page uploads a photograph, so the page's own host is where its bytes come from.
+def test_the_retired_example_photograph_routes_are_closed(client: TestClient) -> None:
+    """No ``/play/example/*`` path is a route any more, and each is closed like every other path.
 
-    A browser can only read another origin's bytes when that origin answers a cross-origin request,
-    and the data distribution deliberately does not. So the host reads the object and answers it
-    same-origin: the reader's page needs no CORS, the distribution gains no exception, and the model
-    page's upload path is the one a chosen file already takes.
-
-    The objects are immutable, so the second request must not fetch them again — a page reload is
-    not a reason to read the same three hundred kilobytes over the internet.
+    The page's examples are published rows now, so this host no longer relays an object under the
+    data distribution's ``dev/`` prefix. The three names it used to serve are checked by name: a
+    retired path that still answered would be a fetcher this host did not intend to keep.
     """
-    from biohack_gateway import app as app_module
-
-    app_module._EXAMPLE_PHOTOGRAPHS.clear()
-    fetched: list[str] = []
-
-    class Answer:
-        """Stand in for the object store's response, as ``urlopen`` returns one."""
-
-        def __init__(self, payload: bytes) -> None:
-            self.payload = payload
-
-        def __enter__(self) -> Answer:
-            return self
-
-        def __exit__(self, *_: object) -> bool:
-            return False
-
-        def read(self) -> bytes:
-            return self.payload
-
-    def fake_urlopen(url: str, timeout: float = 0) -> Answer:
-        """Record the URL and answer the same bytes every time."""
-        fetched.append(url)
-        assert timeout > 0
-        return Answer(b"\xff\xd8\xff example")
-
-    monkeypatch.setattr(app_module.urllib.request, "urlopen", fake_urlopen)
-
-    first = client.get("/play/example/carrot.jpg")
-    second = client.get("/play/example/carrot.jpg")
-
-    assert first.status_code == 200, "the page cannot fetch this with a header, so it must be open"
-    assert first.headers["content-type"] == "image/jpeg"
-    assert first.content == b"\xff\xd8\xff example"
-    assert second.content == first.content
-    assert fetched == ["https://data.global-wheat.com/dev/carrot.jpg"], "fetched twice"
-
-    # A fourth name is not a fourth file: the three paths are a list somebody wrote down, so a name
-    # outside it is closed like every other path here — with a key it is simply not a route.
-    assert client.get("/play/example/other.jpg").status_code == 401
-    assert client.get("/play/example/other.jpg", headers=KEY).status_code == 404
+    for name in ("carrot.jpg", "broccoli.jpg", "potted-plant.jpg"):
+        assert client.get(f"/play/example/{name}").status_code == 401
+        assert client.get(f"/play/example/{name}", headers=KEY).status_code == 404
 
 
 def test_a_picture_answer_is_cut_back_to_the_frame_it_edits(client: TestClient) -> None:
