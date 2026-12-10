@@ -1147,10 +1147,11 @@ def decode_mask(
     Returns
     -------
     list of dict
-        One object per nonempty class or instance, in palette or instance order, each with the same
-        ``category``, ``bbox``, ``score``, ``area`` and ``mask`` an object of this API carries:
-        ``mask`` is a ``(height, width)`` boolean array, ``bbox`` is ``[x, y, width, height]``, and
-        ``score`` is the mean colour confidence over the object's pixels.
+        One object per nonempty class, or one per surviving component of an instance answer, in
+        palette order and then in component order, each with the same ``category``, ``bbox``,
+        ``score``, ``area`` and ``mask`` an object of this API carries: ``mask`` is a
+        ``(height, width)`` boolean array, ``bbox`` is ``[x, y, width, height]``, and ``score`` is
+        the mean colour confidence over the object's pixels.
 
     Raises
     ------
@@ -1162,10 +1163,12 @@ def decode_mask(
     -----
     The picture is classified by nearest-colour distance against black and the spec's palette, so
     nothing here knows how the model drew it. A semantic answer keeps one label per class; an
-    instance answer takes every 8-connected component of at least ``min_pixels``, and the surviving
-    components of one colour share one object, because a generated picture may split a body it
-    occluded. The components are found without a dependency: this client is numpy, requests and
-    Pillow, and stays that way.
+    instance answer takes every 8-connected component of at least ``min_pixels`` as its own object,
+    in palette order and then in the row-major order of each component's first pixel. Separate
+    components of one colour are never merged: a generated picture reuses a palette colour for
+    bodies it places apart, and merging them would stretch one box across the picture. The
+    components are found without a dependency: this client is numpy, requests and Pillow, and stays
+    that way.
     """
     if threshold < 0:
         raise ValueError(f"threshold must be zero or positive, got {threshold}")
@@ -1443,7 +1446,7 @@ def _instance_objects(
     height: int,
     min_pixels: int,
 ) -> list[dict[str, Any]]:
-    """Turn a classified picture into one object per colour that kept a component.
+    """Turn a classified picture into one object per surviving 8-connected component.
 
     Parameters
     ----------
@@ -1452,7 +1455,7 @@ def _instance_objects(
     confidence : numpy.ndarray
         The confidence map, at the same size.
     categories : sequence of str
-        The palette's categories; an instance request names the same one in every entry.
+        One category per palette entry, in label order.
     width : int
         The width to report in.
     height : int
@@ -1463,34 +1466,47 @@ def _instance_objects(
     Returns
     -------
     list of dict
-        The objects, in instance order. A colour whose every component is smaller than
-        ``min_pixels`` contributes nothing.
+        The objects, in palette order and then in the row-major order of each component's first
+        pixel. A component smaller than ``min_pixels``, and one that vanishes when the picture is
+        scaled to the reporting size, contributes nothing.
+
+    Notes
+    -----
+    Components are labelled before any resize, so a small body is measured at the resolution the
+    model actually drew it at. Every surviving component keeps its own identifier: two components
+    of one colour are two objects, because a generated picture may reuse a colour for bodies it
+    places apart.
     """
     instances = np.zeros(labels.shape, dtype=np.int32)
+    names: list[str] = []
     identifier = 0
-    for index in range(1, len(categories) + 1):
+    for index, category in enumerate(categories, start=1):
         colour = labels == index
         if not colour.any():
             continue
         components, count = _components(colour)
-        if not count:
-            continue
         sizes = np.bincount(components.ravel(), minlength=count + 1)
         keeps = sizes >= min_pixels
         keeps[0] = False
-        if not keeps.any():
+        surviving = np.flatnonzero(keeps)
+        if not surviving.size:
             continue
-        identifier += 1
-        instances[keeps[components]] = identifier
+        remap = np.zeros(count + 1, dtype=np.int32)
+        remap[surviving] = np.arange(
+            identifier + 1, identifier + 1 + surviving.size, dtype=np.int32
+        )
+        instances[colour] = remap[components[colour]]
+        identifier += int(surviving.size)
+        names.extend([category] * int(surviving.size))
     if not identifier:
         return []
     instances = _resize_nearest(instances, width, height)
     confidence = _resize_nearest(confidence, width, height)
     objects: list[dict[str, Any]] = []
-    for instance in range(1, identifier + 1):
+    for instance, category in enumerate(names, start=1):
         mask = instances == instance
         if mask.any():
-            objects.append(_mask_object(categories[0], mask, confidence))
+            objects.append(_mask_object(category, mask, confidence))
     return objects
 
 
@@ -1506,7 +1522,8 @@ def _components(mask: np.ndarray) -> tuple[np.ndarray, int]:
     -------
     tuple of (numpy.ndarray, int)
         An int32 array of the same shape, ``0`` where the mask is false and ``1..count`` per
-        component, and how many components there are.
+        component, and how many components there are. Components are numbered in row-major order
+        of their first pixel, so a caller reading ``1..count`` reads them top-left first.
 
     Notes
     -----

@@ -285,8 +285,9 @@ public final class Checks {
             check("a prompt refuses what it cannot name", invalidPrompts());
             check("a semantic answer decodes to one mask per class", semanticDecode());
             check("confidence stops at the threshold", thresholdConfidence());
-            check("instance components merge and specks drop", instanceDecode());
+            check("instance components stay separate and specks drop", instanceDecode());
             check("a diagonal pair is one 8-connected component", diagonalComponent());
+            check("an instance answer resamples from one id plane", instanceResize());
             check("a median removes single-pixel noise", medianFilter());
             check("a frame sets the answer's size", frameTarget());
             check("a frame is cut back before decoding", frameCrop());
@@ -659,8 +660,9 @@ public final class Checks {
     }
 
     /**
-     * Two components of one colour are one instance, because a leaf between them is an occluder
-     * rather than an edge; a component smaller than {@code min_pixels} is a speck and drops.
+     * Two components of one colour are two objects, because a colour says which class a pixel is
+     * rather than that every pixel of it is one body; ids follow palette then reading order, and a
+     * component smaller than {@code min_pixels} is a speck and drops.
      */
     private static boolean instanceDecode() throws IOException {
         int[] pixels = new int[10 * 4];
@@ -672,20 +674,66 @@ public final class Checks {
         Map<String, Object> spec = GlobalWheat.mask_prompt("wheat head", "instance");
         List<Map<String, Object>> found =
                 GlobalWheat.decode_mask(pictured(10, 4, pixels), spec);
+        if (found.size() != 3) {
+            return false;
+        }
+        GlobalWheat.Mask first = (GlobalWheat.Mask) found.get(0).get("mask");
+        GlobalWheat.Mask second = (GlobalWheat.Mask) found.get(1).get("mask");
+        GlobalWheat.Mask joined = (GlobalWheat.Mask) found.get(2).get("mask");
+        return "wheat head".equals(found.get(0).get("category"))
+                && "wheat head".equals(found.get(1).get("category"))
+                && "wheat head".equals(found.get(2).get("category"))
+                && area(found.get(0)) == 8
+                && boxes(found.get(0), 0, 0, 2, 4)
+                && Math.abs(score(found.get(0)) - 1.0) < 1e-12
+                && first.count() == 8
+                && !first.data[4]
+                && area(found.get(1)) == 8
+                && boxes(found.get(1), 4, 0, 2, 4)
+                && second.count() == 8
+                && !second.data[0]
+                && area(found.get(2)) == 5
+                && boxes(found.get(2), 7, 0, 3, 2)
+                && joined.count() == 5
+                && !joined.data[3 * 10 + 7];
+    }
+
+    /**
+     * Every surviving component becomes one id in a single plane, and that plane — not each mask —
+     * is resampled: an instance no output pixel samples is omitted, and no pixel lands in two
+     * masks.
+     */
+    private static boolean instanceResize() throws IOException {
+        int[] pixels = new int[8 * 2];
+        paint(pixels, 8, 0, 0, 2, 2, rgb(0, 0, 170));
+        pixels[8 + 3] = rgb(0, 0, 170);
+        paint(pixels, 8, 6, 0, 2, 2, rgb(0, 0, 170));
+        Map<String, Object> spec = GlobalWheat.mask_prompt("wheat head", "instance");
+        List<Map<String, Object>> found =
+                GlobalWheat.decode_mask(
+                        pictured(8, 2, pixels), spec, 56.0, 1, 0, new int[] {4, 2});
         if (found.size() != 2) {
             return false;
         }
-        GlobalWheat.Mask merged = (GlobalWheat.Mask) found.get(0).get("mask");
-        GlobalWheat.Mask speck = (GlobalWheat.Mask) found.get(1).get("mask");
-        return "wheat head".equals(found.get(0).get("category"))
-                && area(found.get(0)) == 16
-                && boxes(found.get(0), 0, 0, 6, 4)
-                && merged.count() == 16
-                && !merged.data[2]
-                && area(found.get(1)) == 5
-                && boxes(found.get(1), 7, 0, 3, 2)
-                && speck.count() == 5
-                && !speck.data[3 * 10 + 7];
+        GlobalWheat.Mask left = (GlobalWheat.Mask) found.get(0).get("mask");
+        GlobalWheat.Mask right = (GlobalWheat.Mask) found.get(1).get("mask");
+        return area(found.get(0)) == 2
+                && boxes(found.get(0), 0, 0, 1, 2)
+                && Math.abs(score(found.get(0)) - 1.0) < 1e-12
+                && left.width == 4
+                && left.height == 2
+                && left.count() == 2
+                && left.data[0]
+                && left.data[4]
+                && !left.data[3]
+                && area(found.get(1)) == 2
+                && boxes(found.get(1), 3, 0, 1, 2)
+                && right.width == 4
+                && right.height == 2
+                && right.count() == 2
+                && right.data[3]
+                && right.data[7]
+                && !right.data[0];
     }
 
     /**

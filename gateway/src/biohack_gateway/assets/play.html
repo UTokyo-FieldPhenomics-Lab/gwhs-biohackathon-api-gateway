@@ -146,6 +146,16 @@ __PLAY_CSS__
           <span>watermark</span>
         </button>
         <a id="full" href="" target="_blank" rel="noopener" hidden>raw image ↗</a>
+        <!-- The view's own scale, beside the eyes because it changes what is shown and nothing that
+             is sent: a 2509-pixel-tall row fitted whole into a 32rem pane is a strip a few hundred
+             pixels wide, and what a reader wants to check — one head, one spikelet — is a dozen
+             pixels of it. Hidden until a picture is on the pane. -->
+        <span id="zoom-controls" class="zoom-controls" hidden>
+          <button type="button" id="zoom-out" aria-label="zoom out" title="zoom out">−</button>
+          <button type="button" id="zoom-reset" aria-label="reset zoom"
+                  title="reset zoom to the whole picture">100%</button>
+          <button type="button" id="zoom-in" aria-label="zoom in" title="zoom in">+</button>
+        </span>
       </span>
     </figcaption>
     <!-- The answer in words, above the picture: a prose model's result is the sentence, and the

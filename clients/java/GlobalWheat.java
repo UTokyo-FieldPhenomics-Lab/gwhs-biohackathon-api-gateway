@@ -1343,8 +1343,8 @@ public final class GlobalWheat {
      * Write the instance prompt, whose palette is the whole lattice.
      *
      * <p>One category and 31 colours: the model assigns a colour per instance, and the decoder
-     * reads each colour as one instance. The palette names them all the same category because an
-     * instance answer's categories are not distinct classes.
+     * reads each surviving 8-connected component as one object. The palette names them all the
+     * same category because an instance answer's categories are not distinct classes.
      *
      * @param target the one category to segment
      * @return the prompt and palette
@@ -1455,13 +1455,14 @@ public final class GlobalWheat {
     }
 
     /**
-     * Decode a picture answer into one mask per category.
+     * Decode a picture answer into one object per class, or per component of an instance answer.
      *
      * @param answer the model's answer, with its {@code image} and, where it edited one, its
      *     {@code frame}
      * @param spec the {@link #mask_prompt} that asked for it
      * @return one {@code category}, {@code bbox}, {@code score}, {@code area} and decoded {@code
-     *     mask} per category found, in palette order
+     *     mask} per class a semantic answer kept, in palette order, or per surviving 8-connected
+     *     component of an instance answer, in palette then row-major order
      * @throws IllegalArgumentException if the answer carries no picture this JDK reads, or the
      *     spec names no palette
      */
@@ -1471,16 +1472,16 @@ public final class GlobalWheat {
     }
 
     /**
-     * Decode a picture answer into one mask per category.
+     * Decode a picture answer into one object per class or instance.
      *
      * @param answer the model's answer
      * @param spec the {@link #mask_prompt} that asked for it
      * @param threshold the largest Euclidean RGB distance at which a pixel still belongs to the
      *     palette colour nearest to it
-     * @param min_pixels the smallest pixel count an instance may have; a smaller component is a
-     *     speck where two colours met
+     * @param min_pixels the smallest pixel count a component may have; a smaller one is a speck
+     *     rather than an object
      * @param median the side of the square median filter, or {@code 0} for none
-     * @return one entry per category found
+     * @return one entry per class or component found
      */
     public static List<Map<String, Object>> decode_mask(
             Map<String, Object> answer,
@@ -1492,7 +1493,8 @@ public final class GlobalWheat {
     }
 
     /**
-     * Decode a picture answer into one mask per category, at a size of the caller's choosing.
+     * Decode a picture answer into one object per class or instance, at a size of the caller's
+     * choosing.
      *
      * <p>The picture is the model's own, on a canvas of a ratio it could draw; {@code frame} says
      * where the caller's picture sits on it, and that frame's pixel size is the size the masks come
@@ -1503,10 +1505,10 @@ public final class GlobalWheat {
      * @param spec the {@link #mask_prompt} that asked for it
      * @param threshold the largest Euclidean RGB distance at which a pixel still belongs to the
      *     palette colour nearest to it
-     * @param min_pixels the smallest pixel count an instance may have
+     * @param min_pixels the smallest pixel count a component may have
      * @param median the side of the square median filter, or {@code 0} for none
      * @param size {@code {width, height}} to answer at, or {@code null} for the frame's own
-     * @return one entry per category found
+     * @return one entry per class or component found
      * @throws IllegalArgumentException if a parameter, the task, the palette or the picture is not
      *     one this decoder can use
      */
@@ -1557,15 +1559,22 @@ public final class GlobalWheat {
 
         if ("instance".equals(task)) {
             // Components are found at the model's own resolution: resizing first would let a
-            // nearest resample join two instances that were separate pixels apart.
-            labels = survivors(labels, width, height, min_pixels);
+            // nearest resample join two components that were separate pixels apart.
+            List<Object> categories = new ArrayList<>();
+            int[] plane = instances(labels, width, height, min_pixels, palette, categories);
+            return emit(
+                    resizeLabels(plane, width, height, outWidth, outHeight),
+                    resizeValues(confidence, width, height, outWidth, outHeight),
+                    outWidth,
+                    outHeight,
+                    categories);
         }
         return emit(
                 resizeLabels(labels, width, height, outWidth, outHeight),
                 resizeValues(confidence, width, height, outWidth, outHeight),
                 outWidth,
                 outHeight,
-                palette);
+                categoriesOf(palette));
     }
 
     /**
@@ -1726,92 +1735,128 @@ public final class GlobalWheat {
     }
 
     /**
-     * Keep only the pixels of an 8-connected component large enough to be an instance.
+     * Give each surviving 8-connected component its own instance id.
      *
      * <p>A model draws specks where two colour regions meet, and a component below {@code
-     * min_pixels} is one of those rather than an object. Every surviving pixel keeps its colour,
-     * so the parts of one instance that an occluder splits stay the one instance they came from.
+     * minPixels} is one of those rather than an object. Every surviving component is its own
+     * instance, in palette then row-major order, so two regions of one colour that do not touch
+     * stay two objects: a colour says which class a pixel is, not that every pixel of it is one
+     * body.
      *
      * @param labels one label per pixel, {@code 0} for background
      * @param width the label grid's width
      * @param height its height
      * @param minPixels the smallest pixel count an instance may have
-     * @return the labels with every small component cleared to background
+     * @param palette the {@code mask_prompt} palette
+     * @param categories filled with the category of each instance id, in id order
+     * @return one instance id per pixel, {@code 0} for background
      */
-    private static int[] survivors(int[] labels, int width, int height, int minPixels) {
-        int[] kept = new int[labels.length];
+    private static int[] instances(
+            int[] labels,
+            int width,
+            int height,
+            int minPixels,
+            List<Map<String, Object>> palette,
+            List<Object> categories) {
+        int[] plane = new int[labels.length];
         boolean[] visited = new boolean[labels.length];
         int[] component = new int[labels.length];
-        for (int start = 0; start < labels.length; start++) {
-            if (labels[start] == 0 || visited[start]) {
-                continue;
-            }
-            int colour = labels[start];
-            int head = 0;
-            int tail = 0;
-            component[tail++] = start;
-            visited[start] = true;
-            while (head < tail) {
-                int pixel = component[head++];
-                int x = pixel % width;
-                int y = pixel / width;
-                for (int row = -1; row <= 1; row++) {
-                    int nextY = y + row;
-                    if (nextY < 0 || nextY >= height) {
-                        continue;
-                    }
-                    for (int column = -1; column <= 1; column++) {
-                        int nextX = x + column;
-                        if (nextX < 0 || nextX >= width) {
+        for (int colour = 1; colour <= palette.size(); colour++) {
+            for (int start = 0; start < labels.length; start++) {
+                if (labels[start] != colour || visited[start]) {
+                    continue;
+                }
+                int head = 0;
+                int tail = 0;
+                component[tail++] = start;
+                visited[start] = true;
+                while (head < tail) {
+                    int pixel = component[head++];
+                    int x = pixel % width;
+                    int y = pixel / width;
+                    for (int row = -1; row <= 1; row++) {
+                        int nextY = y + row;
+                        if (nextY < 0 || nextY >= height) {
                             continue;
                         }
-                        int neighbour = nextY * width + nextX;
-                        if (visited[neighbour] || labels[neighbour] != colour) {
-                            continue;
+                        for (int column = -1; column <= 1; column++) {
+                            int nextX = x + column;
+                            if (nextX < 0 || nextX >= width) {
+                                continue;
+                            }
+                            int neighbour = nextY * width + nextX;
+                            if (visited[neighbour] || labels[neighbour] != colour) {
+                                continue;
+                            }
+                            visited[neighbour] = true;
+                            component[tail++] = neighbour;
                         }
-                        visited[neighbour] = true;
-                        component[tail++] = neighbour;
                     }
                 }
-            }
-            if (tail < minPixels) {
-                continue;
-            }
-            for (int index = 0; index < tail; index++) {
-                kept[component[index]] = colour;
+                if (tail < minPixels) {
+                    continue;
+                }
+                categories.add(categoryOf(palette.get(colour - 1)));
+                for (int index = 0; index < tail; index++) {
+                    plane[component[index]] = categories.size();
+                }
             }
         }
-        return kept;
+        return plane;
     }
 
     /**
-     * Read one answer's labels back as this contract's mask entries.
+     * Read a palette's categories, in palette order.
      *
-     * @param labels one label per pixel, {@code 0} for background and {@code k} for palette entry
-     *     {@code k - 1}
-     * @param confidence the confidence of each pixel's label
-     * @param width the label grid's width
-     * @param height its height
      * @param palette the {@code mask_prompt} palette
-     * @return one entry per label present, in palette order
+     * @return one category per entry
+     */
+    private static List<Object> categoriesOf(List<Map<String, Object>> palette) {
+        List<Object> categories = new ArrayList<>(palette.size());
+        for (Map<String, Object> entry : palette) {
+            categories.add(categoryOf(entry));
+        }
+        return categories;
+    }
+
+    /**
+     * Read one palette entry's category, defaulting to an empty one.
+     *
+     * @param entry a verified palette entry
+     * @return the category as a string
+     */
+    private static String categoryOf(Map<String, Object> entry) {
+        Object category = entry.get("category");
+        return category == null ? "" : String.valueOf(category);
+    }
+
+    /**
+     * Read one answer's label plane back as this contract's mask entries.
+     *
+     * @param plane one id per pixel, {@code 0} for background and {@code 1..n} for an object
+     * @param confidence the confidence of each pixel's label
+     * @param width the plane's width
+     * @param height its height
+     * @param categories the category of every id, in id order
+     * @return one entry per id present, in id order
      */
     private static List<Map<String, Object>> emit(
-            int[] labels,
+            int[] plane,
             double[] confidence,
             int width,
             int height,
-            List<Map<String, Object>> palette) {
+            List<Object> categories) {
         List<Map<String, Object>> found = new ArrayList<>();
-        for (int k = 1; k <= palette.size(); k++) {
-            boolean[] data = new boolean[labels.length];
+        for (int id = 1; id <= categories.size(); id++) {
+            boolean[] data = new boolean[plane.length];
             int left = width;
             int top = height;
             int right = -1;
             int bottom = -1;
             double total = 0;
             int area = 0;
-            for (int pixel = 0; pixel < labels.length; pixel++) {
-                if (labels[pixel] != k) {
+            for (int pixel = 0; pixel < plane.length; pixel++) {
+                if (plane[pixel] != id) {
                     continue;
                 }
                 data[pixel] = true;
@@ -1827,9 +1872,8 @@ public final class GlobalWheat {
             if (area == 0) {
                 continue;
             }
-            Object category = palette.get(k - 1).get("category");
             Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("category", category == null ? "" : String.valueOf(category));
+            entry.put("category", categories.get(id - 1));
             entry.put(
                     "bbox",
                     List.of(
@@ -1846,7 +1890,7 @@ public final class GlobalWheat {
     }
 
     /**
-     * Resample a label grid to another size, nearest neighbour.
+     * Resample a label or instance grid to another size, nearest neighbour.
      *
      * <p>Nearest is the only honest resampling of a label: an averaged class is a class that was
      * never there.
@@ -1905,7 +1949,7 @@ public final class GlobalWheat {
     }
 
     /**
-     * The source index of every target position, nearest neighbour.
+     * The source index of every target position, nearest neighbour, clamped at the last pixel.
      *
      * @param source the source length
      * @param target the target length
@@ -1914,7 +1958,7 @@ public final class GlobalWheat {
     private static int[] nearest(int source, int target) {
         int[] mapping = new int[target];
         for (int index = 0; index < target; index++) {
-            mapping[index] = (int) ((long) index * source / target);
+            mapping[index] = Math.min(source - 1, (int) ((long) index * source / target));
         }
         return mapping;
     }

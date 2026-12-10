@@ -1659,11 +1659,116 @@
   // the box is sized — the bitmap is left alone — so a resize re-fits without redrawing anything, and
   // the marks follow on their own.
   let fitted = null;
+
+  /** Hold a value inside a range: the view's scale, a pan offset, and a coordinate in the picture. */
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+  // How much of the fitted picture the pane shows, and where. The zoom is a multiplier on the stage's
+  // fitted size and the translation is the offset that keeps the picture inside the pane; both are a
+  // view of one answer and never part of it, so a new picture drops both.
+  let zoom = 1;
+  let translate = {x: 0, y: 0};
+  let stageSize = {width: 1, height: 1};
+  let spaceDown = false;
+  let panning = null;
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 8;
+
+  // Where the untransformed stage sits inside the pane: `place-items: center` divides the slack on
+  // both sides, and clamping needs that layout position rather than the transformed rectangle,
+  // because the transform is what is being computed.
+  const stageOffsets = () => {
+    const box = pane.getBoundingClientRect();
+    return {
+      box: box,
+      x: (box.width - stageSize.width) / 2,
+      y: (box.height - stageSize.height) / 2,
+    };
+  };
+
+  // The picture may be panned only as far as its own edges: the view never shows the pane's empty
+  // band inside the photograph, and at 100% there is nothing to pan at all.
+  const clampTranslate = () => {
+    if (!fitted || zoom <= MIN_ZOOM) {
+      translate = {x: 0, y: 0};
+      return;
+    }
+    const {box, x, y} = stageOffsets();
+    const width = stageSize.width * zoom;
+    const height = stageSize.height * zoom;
+    // A dimension smaller than the pane cannot reach both edges, so it stays centred instead.
+    translate = {
+      x: width >= box.width
+        ? clamp(translate.x, box.width - x - width, -x)
+        : (box.width - width) / 2 - x,
+      y: height >= box.height
+        ? clamp(translate.y, box.height - y - height, -y)
+        : (box.height - height) / 2 - y,
+    };
+  };
+
+  // Draw the view: the stage's transform, the labels' inverse scale, and the controls that read it.
+  // The inverse is what keeps an 11-pixel score at eleven pixels while the photograph beneath it
+  // grows, instead of turning a mark into a wall of text.
+  const paintTransform = () => {
+    stage.style.transform = zoom > MIN_ZOOM
+      ? `translate(${translate.x}px, ${translate.y}px) scale(${zoom})` : "";
+    stage.style.setProperty("--zoom-inv", String(1 / zoom));
+    stage.classList.toggle("zoomed", zoom > MIN_ZOOM);
+    const controls = $("zoom-controls");
+    controls.hidden = !fitted;
+    $("zoom-reset").textContent = Math.round(zoom * 100) + "%";
+    $("zoom-reset").disabled = zoom <= MIN_ZOOM;
+    $("zoom-out").disabled = zoom <= MIN_ZOOM;
+    $("zoom-in").disabled = zoom >= MAX_ZOOM;
+  };
+
+  /** Back to the whole picture: where a new photograph starts, and what a double-click asks for. */
+  const resetZoom = () => {
+    zoom = MIN_ZOOM;
+    translate = {x: 0, y: 0};
+    paintTransform();
+  };
+
+  // A wheel or a button changes the multiplier around a point of the pane: the picture under the
+  // pointer stays under it, which is what makes zooming feel like a lens rather than a jump. The
+  // point is read from the transformed rectangle before the new scale, and the offset is solved so
+  // that same image pixel lands where the pointer is.
+  const applyZoom = (next, clientX, clientY) => {
+    if (!fitted) return;
+    const clamped = clamp(next, MIN_ZOOM, MAX_ZOOM);
+    if (clamped === zoom) return;
+    const box = pane.getBoundingClientRect();
+    const rect = stage.getBoundingClientRect();
+    const anchorX = typeof clientX === "number" ? clientX : box.left + box.width / 2;
+    const anchorY = typeof clientY === "number" ? clientY : box.top + box.height / 2;
+    // The stage's own pixels: the transform scales the rendered rectangle, so dividing by the old
+    // multiplier turns a point on screen back into a fraction of the image.
+    const localX = (anchorX - rect.left) / zoom;
+    const localY = (anchorY - rect.top) / zoom;
+    const originX = rect.left - translate.x;   // where the untransformed stage sits on screen
+    const originY = rect.top - translate.y;
+    zoom = clamped;
+    translate = {
+      x: anchorX - originX - localX * zoom,
+      y: anchorY - originY - localY * zoom,
+    };
+    clampTranslate();
+    paintTransform();
+  };
+
   const fit = (image) => {
     const box = pane.getBoundingClientRect();
     const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
     stage.style.width = Math.max(1, Math.round(image.naturalWidth * scale)) + "px";
     stage.style.height = Math.max(1, Math.round(image.naturalHeight * scale)) + "px";
+    stageSize = {width: parseFloat(stage.style.width), height: parseFloat(stage.style.height)};
+    fitted = image;
+    // A resize re-fits the picture rather than keeping a pan measured against the old box. A layer
+    // toggle also arrives here, so the zoom itself is held: it is the reader's view, and pressing an
+    // eye must not take it away.
+    clampTranslate();
+    paintTransform();
   };
   new ResizeObserver(() => { if (fitted) fit(fitted); }).observe(pane);
 
@@ -1766,7 +1871,6 @@
   // A box answers to three gestures, split the way an annotation tool splits them: the body moves it,
   // a corner resizes it from that corner, and the × removes it. The layer itself still takes no
   // pointer events, so a press on the picture away from a box is still a new box.
-  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
   const MIN_BOX = 8;   // the smallest side a resize can leave, in the image's own pixels
 
@@ -1789,8 +1893,14 @@
     if (kind === "drop") {
       element.textContent = "×";
       element.setAttribute("aria-label", "remove this box");
-      element.addEventListener("pointerdown", (event) => event.stopPropagation());
+      // Space is the pan modifier: a press on the × while it is held belongs to the view, so it must
+      // reach the pane instead of stopping here, and the release must not remove the box.
+      element.addEventListener("pointerdown", (event) => {
+        if (spaceDown) return;
+        event.stopPropagation();
+      });
       element.addEventListener("click", (event) => {
+        if (spaceDown) return;
         event.stopPropagation();
         boxes.splice(index, 1);
         commitBoxes();
@@ -1807,7 +1917,7 @@
   const moveBy = (element, index) => {
     let start = null;
     element.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || !last) return;
+      if (spaceDown || event.button !== 0 || !last) return;
       const [x, y] = imageAt(event);
       start = {x, y, box: boxes[index].slice()};
       event.stopPropagation();   // the picture would otherwise read the press as a new box
@@ -1840,7 +1950,7 @@
   const resizeBy = (dot, index, corner) => {
     let start = null;
     dot.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || !last) return;
+      if (spaceDown || event.button !== 0 || !last) return;
       const [x, y] = imageAt(event);
       start = {x, y, box: boxes[index].slice()};
       event.stopPropagation();
@@ -2042,7 +2152,7 @@
   };
 
   stage.addEventListener("pointerdown", (event) => {
-    if (editor !== "boxes" || !boxInput || !last || event.button !== 0) return;
+    if (editor !== "boxes" || !boxInput || !last || spaceDown || event.button !== 0) return;
     const [x, y] = imageAt(event);
     if (drag) {
       // The second click of a two-click box: its corner is where it was clicked.
@@ -2092,6 +2202,98 @@
     if (event.key === "Escape" && drag) endDrag();
   });
 
+  // Zoom and pan are the reader's view of the picture, and nothing on the page sends them. The wheel
+  // is bound to the pane rather than the stage so it answers on the letterbox band too, and a
+  // non-passive listener is what lets it keep the browser's own page zoom out of the way.
+  pane.addEventListener("wheel", (event) => {
+    if (!fitted) return;
+    event.preventDefault();
+    applyZoom(zoom * Math.exp(-event.deltaY * 0.0015), event.clientX, event.clientY);
+  }, {passive: false});
+
+  // The buttons zoom around the pane's centre, which is where a reader who is not pointing anywhere
+  // in particular is looking. The middle button is the readout and the reset at once.
+  $("zoom-in").addEventListener("click", () => applyZoom(zoom * 1.5));
+  $("zoom-out").addEventListener("click", () => applyZoom(zoom / 1.5));
+  $("zoom-reset").addEventListener("click", resetZoom);
+
+  // A double-click returns to the whole picture, except on a mark the editor is offering: there a
+  // double-click is two presses on that box or point, and taking the view away beneath it would be
+  // the page answering a gesture nobody made.
+  pane.addEventListener("dblclick", (event) => {
+    if (editor && event.target instanceof Element &&
+      event.target.closest(".handle, .box, .point-mark")) return;
+    resetZoom();
+  });
+
+  // Space is the pan modifier while a geometry list edits: the left button draws there, and holding
+  // space is how a reader moves a zoomed picture without leaving the mode. It is read only when a
+  // field is not taking the key — a phrase with a space in it is the common case.
+  const typing = (target) => target instanceof Element &&
+    Boolean(target.closest("input, textarea, select"));
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== " " || typing(event.target)) return;
+    spaceDown = true;
+    // The page must not scroll under a view being panned; at 100% there is nothing to pan and the
+    // focused control keeps whatever it would have done with the key.
+    if (fitted && zoom > MIN_ZOOM) event.preventDefault();
+  });
+  document.addEventListener("keyup", (event) => {
+    if (event.key === " ") spaceDown = false;
+  });
+
+  // One pan gesture, started from the pane so the letterbox band carries the picture too. The middle
+  // button always pans; the left button pans when no geometry list is live, or while space is held.
+  const endPan = () => {
+    if (!panning) return;
+    panning = null;
+    stage.classList.remove("panning");
+  };
+
+  pane.addEventListener("pointerdown", (event) => {
+    if (!fitted || zoom <= MIN_ZOOM) return;
+    const middle = event.button === 1;
+    if (!middle && (event.button !== 0 || (editor !== null && !spaceDown))) return;
+    endPan();   // a second press replaces the one in flight, as the stage's own drag does
+    panning = {
+      id: event.pointerId,
+      sx: event.clientX,
+      sy: event.clientY,
+      x: translate.x,
+      y: translate.y,
+    };
+    stage.classList.add("panning");
+    event.preventDefault();
+    try {
+      pane.setPointerCapture(event.pointerId);
+    } catch {
+      // nothing to do: the gesture is under way and the picture stays held inside the pane
+    }
+  });
+
+  pane.addEventListener("pointermove", (event) => {
+    if (!panning || event.pointerId !== panning.id) return;
+    translate = {
+      x: panning.x + (event.clientX - panning.sx),
+      y: panning.y + (event.clientY - panning.sy),
+    };
+    clampTranslate();
+    paintTransform();
+  });
+
+  const stopPan = (event) => {
+    if (!panning || event.pointerId !== panning.id) return;
+    endPan();
+  };
+  pane.addEventListener("pointerup", stopPan);
+  pane.addEventListener("pointercancel", stopPan);
+  // A window that loses focus never sends the keyup, and a stuck modifier would put every press into
+  // pan mode until the page is reloaded.
+  window.addEventListener("blur", () => {
+    spaceDown = false;
+    endPan();
+  });
+
   // The reader's points, as a second view of the `points` input and nothing more: every entry is
   // drawn where its numbers say, carrying the entry's own label. That label is the contract's — 1 and
   // 0 today — so the marker prints the value it was given rather than turning it into a vocabulary
@@ -2123,7 +2325,7 @@
         // press removes it or writes its label, and carrying it is the drag from the same press.
         // Stopping the press here is what keeps the picture from reading it as a new point.
         element.addEventListener("pointerdown", (event) => {
-          if (event.button !== 0) return;
+          if (spaceDown || event.button !== 0) return;
           event.stopPropagation();
           event.preventDefault();
           if (pointMode === "drop") {
@@ -2228,7 +2430,7 @@
   let press = null;
 
   stage.addEventListener("pointerdown", (event) => {
-    if (editor !== "points" || !pointInput || !last || event.button !== 0) return;
+    if (editor !== "points" || !pointInput || !last || spaceDown || event.button !== 0) return;
     press = {x: imageAt(event)[0], y: imageAt(event)[1], sx: event.clientX, sy: event.clientY};
   });
 
@@ -2295,7 +2497,6 @@
 
     figure.hidden = false;
     fit(frame);
-    fitted = frame;
 
     // One category with one object can be named by that object's own colour; a category with several
     // objects can be named only when the dataset gave them all one colour.
@@ -2524,14 +2725,23 @@
     ]));
   };
 
-  // The size the decoded objects are asked for: the picture the reader sent, which the answer's
-  // `frame` names in its own pixels, and which the photograph on the page is when it names none.
+  // The size the decoded objects are asked for: the photograph's own pixels, which is the one
+  // coordinate system every overlay on this page shares. `place` positions a box in
+  // `image.naturalWidth × image.naturalHeight` — a percentage of the stage, which is the fitted
+  // photograph — so a mask decoded at the answer's `frame` size (the 2048-side picture the model was
+  // given) would sit `frame.width / image.naturalWidth` of the way across the row, and every head
+  // past the first few would be drawn off its object. The frame names the picture the answer was
+  // made for; it does not name a size this page draws in, and a cached answer carries it too. Only
+  // a caller with no picture at all falls back to it.
   const maskSize = (answer, image) => {
+    if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
+      return [image.naturalWidth, image.naturalHeight];
+    }
     const frame = answer.frame;
     if (frame && Number.isFinite(frame.width) && Number.isFinite(frame.height)) {
       return [Math.max(1, Math.round(frame.width)), Math.max(1, Math.round(frame.height))];
     }
-    return [image.naturalWidth, image.naturalHeight];
+    return [1, 1];
   };
 
   // The generated picture's own pixels, read from a canvas of its own. Never the pane's: that one
@@ -2555,6 +2765,10 @@
    */
   const paint = async (url, objects, palette = new Map(), answer = {}, spec = null) => {
     const image = await loadImage(url);
+    // A different picture is a different view: a pan measured against the last one would hold this
+    // one's corner somewhere it is not. The same photograph keeps the reader's zoom, because a new
+    // answer about it is another layer over the picture rather than another picture.
+    if (!fitted || fitted.src !== image.src) resetZoom();
     const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
     const width = Math.max(1, Math.round(image.naturalWidth * scale));
     const height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -2577,8 +2791,8 @@
     }
 
     // Mask mode: the answer is a picture with exact colours in it, and the client turns those back
-    // into objects on the reader's machine. The crop above is what makes them sit where the
-    // photograph's pixels are, and `maskSize` says what size to answer at.
+    // into objects on the reader's machine. The crop above gives them the photograph's aspect; the
+    // size below lands them in its pixels, which is the only system the boxes are placed in.
     let masks = false;
     let maskError = null;
     if (spec) {
@@ -2588,9 +2802,19 @@
         maskError = "the client does not decode RGB masks";
       } else {
         try {
-          objects = GlobalWheat.decode_mask(
-            picturePixels(result), spec, {size: maskSize(answer, image)},
-          );
+          const pixels = picturePixels(result);
+          const size = maskSize(answer, image);
+          const options = {size};
+          // An instance answer's specks are JPEG edge bleed, not spikelets: the picture the model
+          // answers is compressed, and a colour on straw leaves a few pixels along an object's edge
+          // that survive the palette threshold as a component of their own. The floor is one part in
+          // five thousand of the picture the decoder reads, never below 25 px — at 318×1344 that is
+          // 85 px, which drops those flecks while every real spikelet, hundreds of pixels here, is
+          // kept. Semantic answers keep the client's own default.
+          if (spec.task === "instance") {
+            options.min_pixels = Math.max(25, Math.round(pixels.width * pixels.height * 0.0002));
+          }
+          objects = GlobalWheat.decode_mask(pixels, spec, options);
           masks = true;
         } catch (error) {
           maskError = error.message;
@@ -2668,6 +2892,8 @@
       masks: masks,
       maskError: maskError,
       text: typeof answer.answer === "string" ? answer.answer.trim() : "",
+      label: typeof answer.label === "string" ? answer.label.trim() : "",
+      scores: answer.scores && typeof answer.scores === "object" ? answer.scores : null,
       warnings: Array.isArray(answer.warnings) ? answer.warnings : [],
     };
     // The answer arrived as objects: open the layer the client decoded, and leave the raw picture
@@ -2825,13 +3051,15 @@
   const clearAnswer = () => {
     previewToken += 1;   // a preview in flight belongs to the answer being dropped
     endDrag();
+    // A dropped answer is a view with nothing of it left in it: start from the whole picture rather
+    // than from a zoom the reader set for a mask that has gone.
+    resetZoom();
     const image = last && last.image;
     if (image) {
       const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
       canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-      fitted = image;
       fit(image);
       figure.hidden = false;
     }
@@ -2858,6 +3086,8 @@
     $("boxes").replaceChildren();
     $("points").replaceChildren();
     fitted = null;
+    // With no picture there is no view to keep, and the controls go with it.
+    resetZoom();
   };
 
   // What computed the answer, in the machine's own words: the name it answers under, its card, the
@@ -2947,6 +3177,8 @@
     if (picture !== boxesKey) {
       boxesKey = picture;
       forgetGeometry();
+      // A new picture is a new view: the zoom and the pan were about the old one.
+      resetZoom();
     }
     // A run owns the pane while it runs, and afterwards the pane is showing an answer about this
     // very picture — previewing it again would only take that answer off.

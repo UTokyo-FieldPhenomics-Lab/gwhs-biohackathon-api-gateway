@@ -688,16 +688,19 @@ def test_a_picture_model_can_answer_its_masks_as_objects(client: TestClient) -> 
     assert 'text.value = problem ? "" : spec.prompt;' in page
     assert "mask_mode" not in page
     assert "search.set(field.name, value)" in page
-    # The answer's picture is cropped to the reader's frame, read back, and decoded at their size.
-    assert "GlobalWheat.decode_mask(" in page
-    assert "picturePixels(result), spec, {size: maskSize(answer, image)}" in page
+    # The answer's picture is cropped to the reader's frame, read back, and decoded at the size of
+    # the photograph on the page — never at the frame, whose side the model scaled: a 592×2509 row
+    # arrives as a 483×2048 frame, and a mask decoded there lands 0.82 of the way across the row.
+    assert "const pixels = picturePixels(result)" in page
+    assert "const options = {size};" in page
+    assert "GlobalWheat.decode_mask(pixels, spec, options)" in page
     assert "frame.width" in page and "image.naturalWidth" in page
     # The decoded answer opens masks, geometry and the legend; the raw picture is one press away.
     assert (
         "view = {...view, image: true, masks: true, geometry: true, legend: true, results: false};"
         in page
     )
-    assert 'const decoded = Boolean(maskControls && maskControls.on);' in page
+    assert "const decoded = Boolean(maskControls && maskControls.on);" in page
 
 
 def test_mask_mode_replaces_the_prompt_with_a_class_list_the_client_validates(
@@ -717,11 +720,11 @@ def test_mask_mode_replaces_the_prompt_with_a_class_list_the_client_validates(
     assert 'words.textContent = "Mask mode";' in page
     assert "the parameter's own label would focus the hidden field instead" in page
     assert 'segmented({name: "task", default: "semantic"}, ["semantic", "instance"])' in page
-    assert "panel.append(caption(\"task\"), tasks, caption(\"classes\"), classes)" in page
+    assert 'panel.append(caption("task"), tasks, caption("classes"), classes)' in page
     assert "text.hidden = state.on;" in page
-    assert "classes.setAttribute(\"aria-invalid\", String(Boolean(problem)));" in page
+    assert 'classes.setAttribute("aria-invalid", String(Boolean(problem)));' in page
     assert "classes.title = problem;" in page
-    assert 'spec = GlobalWheat.mask_prompt(list, task);' in page
+    assert "spec = GlobalWheat.mask_prompt(list, task);" in page
     assert 'classes.value = MASK_START[tasks.value || "semantic"];' in page
     # The class list is marked rather than silently emptied, and nothing stale is left to send.
     assert 'if (problem) text.dataset.untouched = "1";' in page
@@ -765,6 +768,136 @@ def test_a_mask_layer_draws_a_decoded_mask_or_a_prediction_rle(client: TestClien
     # A mask prompt's own palette colours a semantic answer, so the overlay matches the picture.
     assert "const maskPalette = (spec) =>" in page
     assert "masks ? maskPalette(spec) : palette" in page
+
+
+def test_a_mask_is_decoded_in_the_photographs_own_pixels(client: TestClient) -> None:
+    """A box and a mask must share one coordinate system, and it is the photograph's.
+
+    `place` puts every box at `(x / image.naturalWidth) * 100` of the stage, which is the fitted
+    photograph. A mask decoded into the answer's `frame` — the 2048-side picture the model was
+    given, 483×2048 for a 592×2509 row — would take the frame's aspect instead: a head in the left
+    third of the row lands a fifth of the way across it once the frame fills the pane, and every box
+    past the first few is drawn off its object. The frame names the picture the answer was made for,
+    never a size the page draws in, and a cached answer carries it too — so the photograph wins
+    whenever there is one, and the frame is only the fallback.
+    """
+    page = client.get(PLAY_PATH).text
+
+    start = page.index("const maskSize = (answer, image) => {")
+    end = page.index("\n  };", start)
+    body = page[start:end]
+    assert "return [image.naturalWidth, image.naturalHeight];" in body
+    assert body.index("image.naturalWidth") < body.index("frame.width")
+    assert "frame.width" in body, "the fallback survives for a caller with no picture"
+
+
+def test_an_instance_mask_drops_the_specks_jpeg_edges_leave(client: TestClient) -> None:
+    """A compressed answer bleeds colour along an object's edge, and the decoder keeps it.
+
+    The picture the model answers is JPEG, so the boundary between a mask colour and straw leaves a
+    few pixels that survive the palette threshold as their own 8-connected component. They are not
+    spikelets. At 318×1344 a floor of one part in five thousand — 85 px, and never below 25 — is
+    under every real spikelet and over the flecks. A semantic answer has one object per class and no
+    flecks to drop, so it keeps the client's own default instead of paying for a threshold it does
+    not need.
+    """
+    page = client.get(PLAY_PATH).text
+
+    assert 'if (spec.task === "instance") {' in page
+    assert (
+        "options.min_pixels = Math.max(25, Math.round(pixels.width * pixels.height * 0.0002));"
+        in page
+    )
+    assert "const options = {size};" in page, "semantic keeps the client's default options"
+
+
+def test_the_picture_zooms_and_pans_inside_its_pane(client: TestClient) -> None:
+    """A 592×2509 row fitted whole is a strip a few hundred pixels wide; a reader must get closer.
+
+    The pane keeps its fixed 32rem and clips the stage rather than scrolling it — this page reports
+    its own height to the frame that holds it, so a scrollbar inside the picture would be a second
+    viewport and the row a reader came to see would still be a strip. The wheel is bound to the pane
+    so it answers on the letterbox band too, the stage carries the transform, and every label,
+    border and handle divides its own size by the zoom through `--zoom-inv` so a mark stays readable
+    instead of becoming a block.
+    """
+    page = client.get(PLAY_PATH).text
+
+    assert 'id="zoom-controls"' in page
+    for control in ("zoom-in", "zoom-out", "zoom-reset"):
+        assert f'id="{control}"' in page
+    assert page.index('id="zoom-controls"') > page.index('id="full"'), "it sits with the view eyes"
+    start = page.index("#play #pane {")
+    pane = page[start : page.index("}", start)]
+    assert "height: 32rem;" in pane, "the pane keeps its fixed height"
+    assert "overflow: hidden;" in pane, "the zoomed stage is clipped, never scrolled"
+    assert "overflow-y" not in pane
+    assert "scrollTop" not in page and "overflow-y: auto" not in page
+    assert "transform-origin: 0 0;" in page
+    assert "touch-action: none;" in page
+    assert "const MIN_ZOOM = 1;" in page and "const MAX_ZOOM = 8;" in page
+    assert 'stage.style.setProperty("--zoom-inv", String(1 / zoom));' in page
+    assert 'pane.addEventListener("wheel", (event) => {' in page
+    assert "}, {passive: false});" in page
+    assert "Math.exp(-event.deltaY * 0.0015)" in page
+    # The picture under the pointer stays under it, so the offset is solved around that point.
+    assert "const localX = (anchorX - rect.left) / zoom;" in page
+    assert "x: anchorX - originX - localX * zoom," in page
+    # No picture hides the controls; a bound disables the button rather than doing nothing, and the
+    # middle button is both the readout and the reset.
+    assert "controls.hidden = !fitted;" in page
+    assert '$("zoom-in").disabled = zoom >= MAX_ZOOM;' in page
+    assert '$("zoom-reset").textContent = Math.round(zoom * 100) + "%";' in page
+    # Marks are the page's size, never the photograph's.
+    assert "border-width: calc(1.5px * var(--zoom-inv));" in page
+    assert "border-width: calc(2px * var(--zoom-inv));" in page
+
+
+def test_zoom_starts_over_with_the_picture_and_not_with_a_layer(client: TestClient) -> None:
+    """The zoom belongs to a picture, not to a mask: a layer toggle must not lose the reader's view.
+
+    A new photograph, a dropped answer and an exited viewer return to 100%; pressing an eye redraws
+    the same photograph and keeps the scale. A double-click returns to the whole picture too, and a
+    press with space held pans the view instead of drawing on the box or point under it.
+    """
+    page = client.get(PLAY_PATH).text
+
+    start = page.index("const paint = async (url")
+    assert "resetZoom()" in page[start : page.index("// What to try when an answer is empty")]
+    start = page.index("const clearAnswer = () => {")
+    assert "resetZoom()" in page[start : page.index("/** Empty the viewer", start)]
+    start = page.index("const clearViewer = () => {")
+    assert "resetZoom()" in page[start : page.index("// What computed the answer", start)]
+    start = page.index("const render = () => {")
+    assert "resetZoom" not in page[start : page.index("// A counting answer's field", start)]
+    assert 'pane.addEventListener("dblclick", (event) => {' in page
+    # Space is the pan modifier, so a press while it is held never starts a box or a point.
+    assert "let spaceDown = false;" in page
+    assert (
+        'if (editor !== "boxes" || !boxInput || !last || spaceDown || event.button !== 0) return;'
+        in page
+    )
+    assert (
+        'if (editor !== "points" || !pointInput || !last || spaceDown || '
+        "event.button !== 0) return;" in page
+    )
+    assert 'window.addEventListener("blur"' in page
+
+
+def test_a_point_marker_is_centred_by_its_margin_and_scaled_about_it(client: TestClient) -> None:
+    """The marker's centre is the percentage position it carries, and the inverse scale keeps it.
+
+    It is centred with a negative half-size margin, not with ``translate(-50%, -50%)``: adding that
+    transform would shift every marker up and left by half its box on top of the margin. Scaling
+    about its own centre leaves the point where `place` put it at any zoom.
+    """
+    page = client.get(PLAY_PATH).text
+
+    start = page.index("#play .point-mark {")
+    rule = page[start : page.index("}", start)]
+    assert "margin: -9px 0 0 -9px;" in rule
+    assert "transform: scale(var(--zoom-inv));" in rule
+    assert "translate(-50%" not in rule
 
 
 def test_the_model_page_puts_a_prose_answer_above_the_picture(client: TestClient) -> None:

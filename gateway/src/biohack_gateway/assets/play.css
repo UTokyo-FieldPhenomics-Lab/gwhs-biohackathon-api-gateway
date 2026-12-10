@@ -548,6 +548,53 @@ body {
   color: var(--accent);
   white-space: nowrap;
 }
+/* The view's own scale: a segmented strip in the toolbar's palette, beside the eyes because it
+   changes what is shown and nothing that is sent. Its middle button is the reset and the readout at
+   once — the percentage a reader sees is the control that returns to 100% — so the group is three
+   controls wide and no wider. */
+#play #zoom-controls {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.1rem;
+  padding: 0.1rem;
+  background: var(--band);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+/* `display: inline-flex` above would otherwise beat the user agent's `[hidden] { display: none }`,
+   and the controls would sit there on a page with no picture. */
+#play #zoom-controls[hidden] {
+  display: none;
+}
+#play .zoom-controls button {
+  min-width: 1.7rem;
+  padding: 0.1rem 0.35rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9em;
+  line-height: 1.35;
+  cursor: pointer;
+}
+#play .zoom-controls button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface);
+}
+#play .zoom-controls button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#play .zoom-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#play #zoom-reset {
+  min-width: 3.1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
 /* The classes the answer carries, in the colours the dataset gave them, as a label in the viewer's
    top-left corner: one class per line. It sits on the pane rather than on the image, for the
    watermark's reason — a portrait row leaves a band at each side, and the legend belongs in it
@@ -596,6 +643,9 @@ body {
   display: grid;
   place-items: center;
   background: var(--band);
+  /* The photograph is fitted inside this box at 100%, so there is nothing to scroll; a zoomed stage
+     is clipped here rather than spilling over the toolbar above it or the caption below. */
+  overflow: hidden;
 }
 /* What computed the answer, on the picture it computed it for: a translucent chip in the viewer's
    corner, so a reader comparing two runs can see which machine made which. It sits on the pane rather
@@ -628,9 +678,16 @@ body {
 }
 /* The stage is the image's own box, and the script sizes it to what fits: the marks below are placed
    in the image's fractions, and a percentage of the pane would be a percentage of the empty band
-   around the image as well as of the image. */
+   around the image as well as of the image. It is also the thing the view scales: the transform
+   starts at its top-left corner — which is where the script's pan offsets are measured from — and
+   `--zoom-inv` is the reciprocal the overlays below divide their own fixed sizes by. */
 #play #stage {
   position: relative;
+  transform-origin: 0 0;
+  /* A drag on a zoomed picture moves the picture, not the page, and a touch reader gets the same
+     gesture instead of the browser's own pan and pinch. */
+  touch-action: none;
+  --zoom-inv: 1;
 }
 #play canvas {
   display: block;
@@ -649,6 +706,11 @@ body {
   position: absolute;
   border: 1.5px solid var(--accent);
   border-radius: 2px;
+  /* The frame is the page's thickness rather than the photograph's: divided by the view's zoom so it
+     does not thicken with the picture. A CSS border never renders thinner than one pixel of the
+     stage, so the thinning stops at that floor; the labels, which are transform-scaled, keep their
+     size exactly. */
+  border-width: calc(1.5px * var(--zoom-inv));
 }
 #play .mark > span {
   position: absolute;
@@ -661,12 +723,16 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   line-height: 1.5;
+  /* Anchored at the box's top-left corner, which is the corner it points at. */
+  transform: scale(var(--zoom-inv));
+  transform-origin: left bottom;
 }
 /* A box whose top edge is against the top of the image has no room above it, so its score goes
    inside the box instead — where the object's own top is. */
 #play .mark.inside > span {
   bottom: auto;
   top: -1.5px;
+  transform-origin: left top;
 }
 /* One counted point: a dot, not a frame — the answer places a cell, not an extent. Its position is a
    percentage of the stage, which is the fitted picture's own box, while its size is the page's: a
@@ -680,6 +746,8 @@ body {
   border-radius: 50%;
   background: #ff4fa3;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  /* A dot is a mark on the page, like the boxes' labels: it keeps its 7 pixels at any zoom. */
+  transform: scale(var(--zoom-inv));
 }
 /* The reader's own boxes, drawn on the picture: solid once added, dashed while one is being dragged.
    They take a colour of their own rather than the answer's accent, because a box a reader drew and a
@@ -695,6 +763,7 @@ body {
   position: absolute;
   border: 2px solid #e08b00;
   border-radius: 2px;
+  border-width: calc(2px * var(--zoom-inv));
 }
 #play .band {
   border-style: dashed;
@@ -703,6 +772,15 @@ body {
    before the reader presses: a crosshair means the next press draws rather than scrolls. */
 #play #stage.drawing {
   cursor: crosshair;
+}
+/* A picture larger than the pane is a picture to move: the open hand says a drag carries the view
+   rather than drawing on it, and a closed one says the drag has started. Declared after the
+   crosshair so Space+drag during editing reads as a pan, which is what it is. */
+#play #stage.zoomed:not(.drawing) {
+  cursor: grab;
+}
+#play #stage.panning {
+  cursor: grabbing;
 }
 /* A box answers to the mouse on its body and its two diagonal corners. The layer beneath takes no
    pointer events, so a press on the picture away from a box still starts a new one. */
@@ -717,6 +795,11 @@ body {
   line-height: 1;
   border: 0;
   cursor: pointer;
+  /* A corner dot and the × are controls, not parts of the photograph: they stay the size a finger
+     can hit while the picture beneath them grows. Scaling about their own centres keeps each one on
+     the corner it moves. */
+  transform: scale(var(--zoom-inv));
+  transform-origin: center;
 }
 #play .handle.resize {
   width: 13px;
@@ -758,6 +841,8 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   line-height: 14px;
+  transform: scale(var(--zoom-inv));
+  transform-origin: left top;
 }
 /* The reader's points, drawn where their numbers say and carrying the contract's own label: a
    circle with the value it was given, since 1 and 0 are the whole vocabulary today and a marker
@@ -784,6 +869,10 @@ body {
   font-size: 11px;
   line-height: 15px;
   text-align: center;
+  /* Centred by its margin, so the inverse scale is taken about the marker's own centre: that point
+     is the percentage position `place` gave it, at any zoom. */
+  transform: scale(var(--zoom-inv));
+  transform-origin: center;
 }
 /* A negative point is hollow: the difference is a shape and a number, not only a hue. */
 #play .point-mark.negative {

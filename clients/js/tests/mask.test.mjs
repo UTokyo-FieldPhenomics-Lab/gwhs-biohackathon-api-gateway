@@ -264,39 +264,116 @@ test("threshold zero accepts only the exact palette colours", () => {
   assert.equal(forgiving[0].area, 2);
 });
 
-test("an instance map merges 8-connected parts and drops a component below min_pixels", () => {
+test("two disconnected blocks of one colour are two objects", () => {
   const head = mask_prompt("wheat head", "instance");
-  const first = head.palette[0].rgb; // [0, 0, 170]
-  const second = head.palette[1].rgb; // [0, 85, 85]
-  const cells = new Map([
-    ["0,0", first],
-    ["1,1", first],
-    ["4,0", first],
-    ["4,1", first],
-    ["5,1", first],
-    ["3,3", second],
-  ]);
-  const objects = decode_mask(
-    pixels(6, 4, (x, y) => cells.get(`${x},${y}`)),
-    head,
-    {min_pixels: 2},
-  );
-  assert.equal(objects.length, 1, "the isolated second-colour pixel is too small");
-  const [object] = objects;
-  assert.equal(object.category, "wheat head");
-  assert.equal(object.area, 5);
-  assert.deepEqual(object.bbox, [0, 0, 6, 2]);
-  assert.equal(object.mask.width, 6);
-  assert.equal(object.mask.height, 4);
-  assert.deepEqual(marked(object), [
+  const colour = head.palette[0].rgb;
+  const left = new Set(["0,0", "1,0", "0,1", "1,1"]);
+  const right = new Set(["5,0", "6,0", "5,1", "6,1"]);
+  const paint = (x, y) => {
+    const key = `${x},${y}`;
+    return left.has(key) || right.has(key) ? colour : undefined;
+  };
+  const objects = decode_mask(pixels(8, 3, paint), head, {min_pixels: 1});
+  assert.equal(objects.length, 2, "a gap is a second object, not a second part of one");
+  for (const object of objects) {
+    assert.equal(object.category, "wheat head");
+    assert.equal(object.area, 4);
+    assert.equal(object.score, 1);
+  }
+  assert.deepEqual(objects[0].bbox, [0, 0, 2, 2]);
+  assert.deepEqual(marked(objects[0]), [
     [0, 0],
-    [4, 0],
+    [1, 0],
+    [0, 1],
     [1, 1],
-    [4, 1],
-    [5, 1],
   ]);
-  assert.equal(object.score, 1);
+  assert.deepEqual(objects[1].bbox, [5, 0, 2, 2]);
+  assert.deepEqual(marked(objects[1]), [
+    [5, 0],
+    [6, 0],
+    [5, 1],
+    [6, 1],
+  ]);
 });
+
+test("a diagonal chain of one colour is one 8-connected object", () => {
+  const head = mask_prompt("wheat head", "instance");
+  const colour = head.palette[0].rgb;
+  const paint = (x, y) => (x === y ? colour : undefined);
+  const objects = decode_mask(pixels(4, 4, paint), head, {min_pixels: 1});
+  assert.equal(objects.length, 1, "pixels meeting at a corner touch");
+  assert.equal(objects[0].area, 4);
+  assert.deepEqual(objects[0].bbox, [0, 0, 4, 4]);
+  assert.deepEqual(marked(objects[0]), [
+    [0, 0],
+    [1, 1],
+    [2, 2],
+    [3, 3],
+  ]);
+});
+
+test("a component below min_pixels drops without taking its colour with it", () => {
+  const head = mask_prompt("wheat head", "instance");
+  const colour = head.palette[0].rgb;
+  const paint = (x, y) => {
+    const speck = x === 0 && y === 0;
+    const block = x >= 3 && x <= 5 && y >= 1 && y <= 2;
+    return speck || block ? colour : undefined;
+  };
+  const objects = decode_mask(pixels(6, 3, paint), head, {min_pixels: 2});
+  assert.equal(objects.length, 1);
+  assert.equal(objects[0].area, 6);
+  assert.deepEqual(objects[0].bbox, [3, 1, 3, 2]);
+  assert.equal(decode_mask(pixels(6, 3, paint), head, {min_pixels: 1}).length, 2);
+});
+
+test("instance ids follow palette order, then reading order", () => {
+  const head = mask_prompt("wheat head", "instance");
+  const first = head.palette[0].rgb;
+  const second = head.palette[1].rgb;
+  // Two blocks of each colour, all one pixel each and far apart.
+  const cells = new Map([
+    ["0,0", second],
+    ["2,0", first],
+    ["4,0", first],
+    ["6,0", second],
+  ]);
+  const objects = decode_mask(pixels(8, 1, (x, y) => cells.get(`${x},${y}`)), head, {
+    min_pixels: 1,
+  });
+  assert.deepEqual(
+    objects.map((object) => object.bbox[0]),
+    [2, 4, 0, 6],
+    "the first colour's two objects come before the second colour's",
+  );
+  assert.deepEqual(
+    objects.map((object) => object.area),
+    [1, 1, 1, 1],
+  );
+});
+
+test("an instance answer resamples every object from one id plane", () => {
+  const head = mask_prompt("wheat head", "instance");
+  const colour = head.palette[0].rgb;
+  const paint = (x, y) => {
+    if (x <= 1 || x >= 6) return colour; // two blocks, one at each edge
+    return y === 1 && x === 3 ? colour : undefined; // one pixel no output column samples
+  };
+  const objects = decode_mask(pixels(8, 2, paint), head, {min_pixels: 1, size: [4, 2]});
+  assert.equal(objects.length, 2, "the single pixel no output column samples disappears");
+  assert.deepEqual(objects[0].bbox, [0, 0, 1, 2]);
+  assert.equal(objects[0].area, 2);
+  assert.deepEqual(objects[1].bbox, [3, 0, 1, 2]);
+  assert.equal(objects[1].area, 2);
+  const cells = objects.flatMap(marked);
+  assert.equal(new Set(cells.map(([x, y]) => `${x},${y}`)).size, 4, "no pixel is in two masks");
+  for (const object of objects) {
+    assert.equal(object.mask.width, 4);
+    assert.equal(object.mask.height, 2);
+    assert.equal(object.score, 1);
+  }
+});
+
 
 test("two instances of different colours stay separate objects", () => {
   const head = mask_prompt("wheat head", "instance");

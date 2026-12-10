@@ -267,8 +267,8 @@ def test_a_pixel_farther_than_the_threshold_is_background() -> None:
     assert decode_mask(pixels, mask_prompt("head")) == []
 
 
-def test_an_instance_answer_merges_one_colour_and_drops_specks() -> None:
-    """Two components of one colour are one object; a component under the floor is nothing."""
+def test_an_instance_answer_gives_each_component_its_own_object() -> None:
+    """Two bodies of one colour are two objects, in top-left order; a speck is nothing."""
     pixels = np.zeros((8, 8, 3), dtype=np.uint8)
     pixels[0:2, 0:3] = (0, 0, 170)
     pixels[5:7, 5:8] = (0, 0, 170)
@@ -278,15 +278,39 @@ def test_an_instance_answer_merges_one_colour_and_drops_specks() -> None:
 
     objects = decode_mask(pixels, spec)
 
-    assert len(objects) == 1
-    assert objects[0]["category"] == "head"
-    assert objects[0]["area"] == 12
-    assert objects[0]["bbox"] == [0.0, 0.0, 8.0, 7.0]
+    assert len(objects) == 2
+    assert [obj["category"] for obj in objects] == ["head", "head"]
+    assert [obj["area"] for obj in objects] == [6, 6]
+    assert [obj["bbox"] for obj in objects] == [[0.0, 0.0, 3.0, 2.0], [5.0, 5.0, 3.0, 2.0]]
     assert objects[0]["mask"][0:2, 0:3].all()
-    assert objects[0]["mask"][5:7, 5:8].all()
+    assert not objects[0]["mask"][5:7, 5:8].any()
+    assert objects[1]["mask"][5:7, 5:8].all()
+    assert not objects[1]["mask"][0:2, 0:3].any()
 
     loose = decode_mask(pixels, spec, min_pixels=1)
-    assert [obj["area"] for obj in loose] == [12, 1, 2]
+    assert [obj["area"] for obj in loose] == [6, 6, 1, 2]
+
+
+def test_instance_order_is_palette_order_before_top_left() -> None:
+    """A later palette colour above an earlier one still comes out after it."""
+    pixels = np.zeros((4, 4, 3), dtype=np.uint8)
+    pixels[0:2, 0:2] = (0, 85, 85)
+    pixels[2:4, 2:4] = (0, 0, 170)
+
+    objects = decode_mask(pixels, mask_prompt("head", "instance"), min_pixels=4)
+
+    assert [obj["bbox"] for obj in objects] == [[2.0, 2.0, 2.0, 2.0], [0.0, 0.0, 2.0, 2.0]]
+
+
+def test_an_instance_answer_is_not_capped_at_the_palette_size() -> None:
+    """Thirty-two bodies of one colour are thirty-two objects, not one object per colour."""
+    pixels = np.zeros((1, 64, 3), dtype=np.uint8)
+    pixels[0, ::2] = (0, 0, 170)
+
+    objects = decode_mask(pixels, mask_prompt("head", "instance"), min_pixels=1)
+
+    assert len(objects) == 32
+    assert {obj["area"] for obj in objects} == {1}
 
 
 def test_instance_components_are_eight_connected() -> None:
@@ -299,6 +323,23 @@ def test_instance_components_are_eight_connected() -> None:
 
     assert len(objects) == 1
     assert objects[0]["area"] == 2
+    assert objects[0]["bbox"] == [0.0, 0.0, 2.0, 2.0]
+
+
+def test_an_instance_resize_keeps_components_apart_and_drops_vanished_ones() -> None:
+    """Nearest sampling keeps each component its own object and drops one it never samples."""
+    picture = Image.new("RGB", (8, 8), (0, 0, 0))
+    picture.putpixel((0, 0), (0, 0, 170))
+    picture.putpixel((1, 3), (0, 0, 170))
+    picture.paste((0, 0, 170), (4, 4, 6, 6))
+    answer = {"image": {"picture": picture}, "frame": {"width": 4, "height": 4}}
+
+    objects = decode_mask(answer, mask_prompt("head", "instance"), min_pixels=1)
+
+    assert len(objects) == 2
+    assert [obj["mask"].shape for obj in objects] == [(4, 4), (4, 4)]
+    assert [obj["area"] for obj in objects] == [1, 1]
+    assert [obj["bbox"] for obj in objects] == [[0.0, 0.0, 1.0, 1.0], [2.0, 2.0, 1.0, 1.0]]
 
 
 def test_a_median_window_reads_through_a_speckle() -> None:

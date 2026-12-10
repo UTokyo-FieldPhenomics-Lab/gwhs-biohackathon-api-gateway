@@ -564,8 +564,8 @@ function mask_prompt(classes, task = "semantic") {
  * The answer's pixels are matched to the palette's exact colours by Euclidean RGB distance; a pixel
  * within `threshold` of a colour that is not background belongs to it, and its confidence falls
  * linearly from a perfect match. A semantic mask yields one object per non-empty class, and an
- * instance mask yields one object per colour after its 8-connected components are found and the
- * ones below `min_pixels` are dropped, so parts of one instance hidden behind another still merge.
+ * instance mask yields one object per 8-connected component of at least `min_pixels` pixels, so two
+ * regions of one colour that do not touch are two objects.
  * Masks are row-major `Uint8Array`s of 0 and 1 in the shape `rle_decode` returns.
  * @param {{data: Uint8Array|Uint8ClampedArray, width: number, height: number}} pixels RGB or RGBA
  *   pixels, row-major; a fourth channel is ignored.
@@ -579,7 +579,8 @@ function mask_prompt(classes, task = "semantic") {
  * @param {number[]|{width: number, height: number}} [options.size] Resample the answer to this size
  *   by nearest neighbour; the answer's own size otherwise.
  * @returns {{category: string, bbox: number[], score: number, area: number,
- *   mask: {data: Uint8Array, width: number, height: number}}[]} One object per class or instance.
+ *   mask: {data: Uint8Array, width: number, height: number}}[]} One object per class, or one per
+ *   surviving component in palette order and then reading order.
  * @throws {Error} On malformed pixels, a spec that is not from `mask_prompt`, or an invalid option.
  */
 function decode_mask(pixels, spec, options = {}) {
@@ -651,11 +652,13 @@ function mask_semantics(labels, confidence, width, height, palette, out_width, o
 }
 
 /**
- * One object per colour whose 8-connected components survive `min_pixels`.
+ * One object per 8-connected component that survives `min_pixels`.
  *
- * Components are found before any resize, because a resize can join or split a silhouette; those
- * of one colour are then merged, which is what puts a partly occluded instance back together. The
- * score is the mean confidence over the pixels that survived, and the bbox and area describe the
+ * Components are found before any resize, because a resize can join or split a silhouette, and each
+ * surviving one is its own instance: two regions of a colour that do not touch are two objects, as
+ * they are in every other client. Each instance is written into one integer plane and that plane is
+ * resampled once, so nearest-neighbour resampling cannot leave two emitted masks sharing a pixel.
+ * The score is the mean confidence over the pixels that survived, and the bbox and area describe the
  * emitted (possibly resampled) mask, so `area` stays equal to the mask's own pixel count.
  * @param {Uint8Array} labels Colour index per pixel, 0 for background.
  * @param {Float32Array} confidence
@@ -678,14 +681,9 @@ function mask_instances(
   out_height,
 ) {
   const visited = new Uint8Array(width * height);
-  const scaled = out_width === width && out_height === height;
-  const out_confidence = scaled
-    ? confidence
-    : resize_plane(confidence, width, height, out_width, out_height);
-  const objects = [];
+  const instances = new Int32Array(width * height);
+  const owners = [];
   for (let category = 1; category <= palette.length; category += 1) {
-    const merged = new Uint8Array(width * height);
-    let pixels = 0;
     for (let start = 0; start < labels.length; start += 1) {
       if (labels[start] !== category || visited[start]) continue;
       const queue = [start];
@@ -712,24 +710,53 @@ function mask_instances(
         }
       }
       if (component.length < min_pixels) continue;
+      const instance = owners.push(category);
       for (const index of component) {
-        merged[index] = 1;
+        instances[index] = instance;
       }
-      pixels += component.length;
     }
-    if (!pixels) continue;
-    const data = scaled ? merged : resize_plane(merged, width, height, out_width, out_height);
-    const geometry = mask_geometry(data, out_width, out_height);
-    if (!geometry.area) continue; // a downscale can sample between the only surviving pixels
+  }
+  if (!owners.length) return [];
+
+  const scaled = out_width === width && out_height === height;
+  const out_instances = scaled
+    ? instances
+    : resize_plane(instances, width, height, out_width, out_height);
+  const out_confidence = scaled
+    ? confidence
+    : resize_plane(confidence, width, height, out_width, out_height);
+  const buckets = owners.map(() => []);
+  for (let index = 0; index < out_instances.length; index += 1) {
+    const instance = out_instances[index];
+    if (instance) buckets[instance - 1].push(index);
+  }
+
+  const objects = [];
+  const length = out_width * out_height;
+  for (let instance = 1; instance <= owners.length; instance += 1) {
+    const cells = buckets[instance - 1];
+    if (!cells.length) continue; // a downscale can sample between the only surviving pixels
+    const data = new Uint8Array(length);
+    let left = out_width;
+    let top = out_height;
+    let right = -1;
+    let bottom = -1;
     let score = 0;
-    for (let i = 0; i < data.length; i += 1) {
-      if (data[i]) score += out_confidence[i];
+    for (const index of cells) {
+      data[index] = 1;
+      score += out_confidence[index];
+      const x = index % out_width;
+      const y = (index - x) / out_width;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
     }
     objects.push({
-      category: palette[category - 1].category,
-      ...geometry,
-      score: score / geometry.area,
-      area: geometry.area,
+      category: palette[owners[instance - 1] - 1].category,
+      bbox: [left, top, right - left + 1, bottom - top + 1],
+      score: score / cells.length,
+      area: cells.length,
       mask: {data, width: out_width, height: out_height},
     });
   }
@@ -897,12 +924,12 @@ function median_filter(data, width, height, channels, side) {
  *
  * Output pixel `x` reads source pixel `floor(x * source / output)`, clamped at the last one, so an
  * integer scale reproduces exact blocks and the mapping is the same in every language.
- * @param {Uint8Array|Float32Array} plane Row-major values.
+ * @param {Uint8Array|Float32Array|Int32Array} plane Row-major values.
  * @param {number} width
  * @param {number} height
  * @param {number} out_width
  * @param {number} out_height
- * @returns {Uint8Array|Float32Array} A new plane of the same kind of values.
+ * @returns {Uint8Array|Float32Array|Int32Array} A new plane of the same kind of values.
  */
 function resize_plane(plane, width, height, out_width, out_height) {
   const output = new plane.constructor(out_width * out_height);
