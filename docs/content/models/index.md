@@ -1,6 +1,6 @@
 # Models
 
-Ten models answer today — twenty-one ids, because SPROUT is served across three checkpoints (v1
+Eleven models answer today — twenty-two ids, because SPROUT is served across three checkpoints (v1
 `sprout-l-gwfss`, v2 `sprout2-semantic` and `sprout2-instance`), DINOv3 at two checkpoints, Nano
 Banana at four tiers, GWHS Mask2Former across two heads, and YOLO across five fine-tunes: two GWHS
 structure segmenters and three GWHD head detectors.
@@ -8,10 +8,11 @@ structure segmenters and three GWHD head detectors.
 Five are general-purpose: text- and geometry-prompted segmentation, open-vocabulary instance masks,
 prose and picture answers, feature backbones, and hosted image generation.
 
-Five are specialized for wheat and plant phenotyping. `gwfss-segformer-b4` and SPROUT v1
+Six are specialized for wheat and plant phenotyping. `gwfss-segformer-b4` and SPROUT v1
 (`sprout-l-gwfss`) label every pixel of a wheat canopy as head, stem or leaf, SPROUT v2
 (`sprout2-semantic`, `sprout2-instance`) adds open-vocabulary semantic and instance segmentation
-across crops and single-ear symptoms, GWHS Mask2Former (`gwhs-mask2former-structure`,
+across crops and single-ear symptoms, `gwhs-head-view-cls` names the view of one ear before a
+structure model is chosen, GWHS Mask2Former (`gwhs-mask2former-structure`,
 `gwhs-mask2former-symptom`) separates each spikelet of one ear by position or symptom, YOLO11x-seg
 (`yolo11x-head-structure-seg-allviews`, `yolo11x-head-structure-seg-sideviews`) answers the same
 spikelet structure from two Ultralytics fine-tunes, the GWHD-trained `yolo11l-head-detect`,
@@ -30,6 +31,7 @@ you and nothing runs on your machine.
 | open-vocabulary instance masks | [`wevisone-vl-4b`](wevisone-vl-4b.md) |
 | every pixel labelled as head, stem or leaf | [`gwfss-segformer-b4`](gwfss-segformer-b4.md) or [`SPROUT`](sprout.md) |
 | open-vocabulary crop or single-ear masks | [`sprout2-semantic`](sprout.md) or [`sprout2-instance`](sprout.md) |
+| the view of one ear, before a structure model | [`gwhs-head-view-cls`](gwhs-head-view-cls.md) |
 | the position or symptom of each spikelet on one ear | [`GWHS Mask2Former`](gwhs-mask2former.md) (both heads) or [`YOLO`](yolo.md) (structure) |
 | a wheat head count in a canopy photograph | [`yolo11l-head-detect`](yolo.md) for recall, [`yolo11x-head-detect`](yolo.md) for a strict GWHD baseline, or [`yolo26m-head-detect`](yolo.md) for speed |
 | a count, from a few example boxes | [`tasselnetv4`](tasselnetv4.md) |
@@ -67,6 +69,7 @@ These were trained for a wheat or plant task.
 | [`gwfss-segformer-b4`](gwfss-segformer-b4.md) | the GWFSS dataset's own SegFormer-B4 baseline — semantic organ segmentation, [CC-BY-4.0 weights](https://huggingface.co/GlobalWheat/GWFSS_Segformer_b4), no parameters | `segmentation` | 512 px square |
 | **SPROUT** — [`sprout-l-gwfss`](sprout.md) · [`sprout2-semantic`](sprout.md) · [`sprout2-instance`](sprout.md) | the laboratory's diffusion family across v1 (`sprout-l-gwfss`, fixed GWFSS organs at 361 M, [Apache-2.0](https://github.com/UTokyo-FieldPhenomics-Lab/SPROUT)) and v2 (`sprout2-semantic` 1–9 open-vocab classes, `sprout2-instance` up to 31 instances at 1.73 B, supporting `gwfss`, `gwhd`, `gwhs` symptoms and other crops) | `segmentation` · `open-vocabulary` | 512 px square (`v2` gray centre-pad) |
 | **GWHS Mask2Former** — [`gwhs-mask2former-structure`](gwhs-mask2former.md) · [`gwhs-mask2former-symptom`](gwhs-mask2former.md) | Mask2Former R50 fine-tuned on GWHS v1.0 — one instance per spikelet: the structure head names its place on the ear (7 classes), the symptom head its colour (5 classes), both in the dataset's own vocabulary | `segmentation` | shortest side 800 px, longest at most 1333 px |
+| [`gwhs-head-view-cls`](gwhs-head-view-cls.md) | ResNet18 fine-tuned on GWHS v1.0 — names the view of one wheat head (`side_view`, `frontal_view`, `intermediate_view`) before structure segmentation, with a probability for each | `classification` | 320 px square |
 | **YOLO** — [`yolo11l-head-detect`](yolo.md) · [`yolo11x-head-detect`](yolo.md) · [`yolo26m-head-detect`](yolo.md) · [`yolo11x-head-structure-seg-allviews`](yolo.md) · [`yolo11x-head-structure-seg-sideviews`](yolo.md) | Ultralytics fine-tunes on two annotations: the **GWHD detectors** (25 M, 57 M and 22 M) answer one box per wheat head in a canopy, a single `wheat_head` class; the **GWHS segmenters** (62 M) answer one instance per spikelet in the dataset's 7-class structure vocabulary, one id from every view and one from profile ears only | `detection` · `segmentation` | 1024 px square; 640 optional |
 | [`tasselnetv4`](tasselnetv4.md) | TasselNetV4 — class-agnostic plant counting, [the paper's code and checkpoint](https://arxiv.org/abs/2509.20857); you show exemplar boxes and it answers a number | `counting` | 384 px tall, tiled |
 

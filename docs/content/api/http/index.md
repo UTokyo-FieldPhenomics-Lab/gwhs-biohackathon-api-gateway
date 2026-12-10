@@ -196,7 +196,7 @@ A classifier names one class for the whole picture instead of drawing geometry. 
 `label`, `confidence` and `scores`, and `objects` is empty:
 
 ```json
-{ "model": "gwhs-head-view-cls", "resolution_used": 512,
+{ "model": "gwhs-head-view-cls", "resolution_used": 320,
   "objects": [],
   "label": "side_view",
   "confidence": 0.91,

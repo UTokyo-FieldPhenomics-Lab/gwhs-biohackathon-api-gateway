@@ -494,6 +494,7 @@ answer.
 | [`internvl-u`](../models/internvl-u.md) | `client.predict("internvl-u", "gwhs", 133, prompt="Describe this image.", mode="text")` | prose in `answer` |
 | [`sprout-l-gwfss`](../models/sprout.md) | `client.predict("sprout-l-gwfss", "gwfss", 4)` | one mask per organ |
 | [GWHS Mask2Former](../models/gwhs-mask2former.md) — `gwhs-mask2former-structure` · `gwhs-mask2former-symptom` | `client.predict("gwhs-mask2former-structure", "gwhs", 3440)` | one mask per spikelet by position (or symptom with the second id) |
+| [`gwhs-head-view-cls`](../models/gwhs-head-view-cls.md) | `client.predict("gwhs-head-view-cls", "gwhs", 3440)` | `label`, `confidence` and `scores` for one ear's view |
 | [`dinov3-vith16plus`](../models/dinov3.md) | `client.predict("dinov3-vith16plus", "gwfss", 0, side=384)` | `embedding` and `features` |
 | [`yolo11l-head-detect`](../models/yolo.md) | `client.predict("yolo11l-head-detect", "gwhd", 4)` | the highest-recall detector, trained natively at 1024 px |
 | [`yolo11x-head-detect`](../models/yolo.md) | `client.predict("yolo11x-head-detect", "gwhd", 4)` | one box per wheat head in a canopy; the strict GWHD baseline |
@@ -507,8 +508,9 @@ images 133 and 3440, the sample's images 0 and 9. The two YOLO segmenter ids ans
 structure vocabulary, so a `gwhd` plot frame is outside what they learned; the three YOLO detector
 ids are the opposite, trained on `gwhd` with one class, `wheat_head`. `yolo11l-head-detect` has the
 highest recall of the three but learned from an unpublished GWHD split, so `yolo11x-head-detect` is
-the one to quote against published results. The Nano Banana call spends image credits, which is why
-this table is not run here.
+the one to quote against published results. `gwhs-head-view-cls` labels one ear's view, so a canopy
+frame goes through a detector and a crop before it. The Nano Banana call spends image credits, which
+is why this table is not run here.
 `client.model(id)["parameters"]` lists every parameter with its bounds; the same method names reach
 the JavaScript and Java clients, with their own parameter syntax in [Clients](../api/clients/index.md).
 

@@ -82,6 +82,9 @@ SYMPTOM_COLOURS = {                 # the symptom head's five classes, in the SP
     "Brown-Spikelet": (0, 170, 170),
     "Blackened-Spikelet": (70, 130, 255),
 }
+VIEW_ORDER = ("side_view", "frontal_view", "intermediate_view")
+"""The classifier's three classes in the order its card draws them: the checkpoint's order."""
+VIEW_ACCENT = (0, 110, 255)         # the predicted class's bar, the same blue a request mark uses
 
 
 def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -412,6 +415,7 @@ def download(work: Path) -> dict[str, Image.Image]:
         "gwfss4": f"{DATA}/gwfss/images/00000004.png",
         "gwfss4_mask": f"{DATA}/gwfss/masks/00000004.png",
         "instance": f"{DATA}/gwhs-temp/images/00000000.jpg",
+        "gwhs1": f"{DATA}/gwhs-temp/images/00000001.jpg",
         "gwhs9": f"{DATA}/gwhs-temp/images/00000009.jpg",
     }
     images = {}
@@ -445,6 +449,9 @@ def main() -> None:
         draw_tasselnet(images["gwhd4"], client)
         draw_wevisone(images["gwhd4"], client)
         draw_yolo(images["gwhd4"], images["gwhs9"], client)
+        draw_head_view_classifier(
+            images["instance"], images["gwhs1"], images["gwhs9"], client
+        )
         draw_internvl(images["gwfss4"], client)
         draw_nano_banana(images["gwfss4"], images["gwfss3"])
         draw_instance(images["instance"], objects, rles)
@@ -884,6 +891,92 @@ def draw_yolo(plot: Image.Image, ear: Image.Image, client: global_wheat.Client) 
         ),
         MODELS / "yolo-family.jpg",
     )
+
+
+def view_scores(answer: Mapping[str, object]) -> list[tuple[str, float]]:
+    """The three view classes and their probabilities, in the order the checkpoint declares them.
+
+    Parameters
+    ----------
+    answer : mapping
+        A classification answer, carrying ``scores`` under the model's own class names.
+
+    Returns
+    -------
+    list of tuple
+        ``(class name, probability)`` for every class the card draws. A class the answer omitted is
+        ``0.0``, so the card never invents a probability the model did not send.
+    """
+    scores = answer.get("scores")
+    values = scores if isinstance(scores, Mapping) else {}
+    return [(name, float(values.get(name, 0.0))) for name in VIEW_ORDER]
+
+
+def classification_panel(
+    image: Image.Image,
+    answer: Mapping[str, object],
+    width: int = 460,
+    height: int = 400,
+) -> Image.Image:
+    """One classifier answer as a card: the image that was asked, beside its class probabilities.
+
+    Parameters
+    ----------
+    image : PIL.Image.Image
+        The single ear the request carried.
+    answer : mapping
+        The classification answer: ``label``, ``confidence`` and ``scores``.
+    width, height : int, optional
+        The card's size in pixels.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The picture on the left, and on the right the predicted label, its confidence and one bar
+        per class. Bars come from ``scores``, never from a recomputed softmax, so the card agrees
+        with the JSON beside it.
+    """
+    cell = Image.new("RGB", (width, height), PAPER)
+    draw = ImageDraw.Draw(cell)
+    picture = panel(image, width - 270, height - 24)
+    cell.paste(picture, (12, 12))
+    draw.rectangle([12, 12, 12 + picture.width - 1, 12 + picture.height - 1], outline=GRID)
+
+    left, right = picture.width + 38, width - 12
+    predicted = str(answer["label"])
+    draw.text((left, 18), predicted, font=font(21, True), fill=INK)
+    draw.text((left, 52), f"confidence {float(answer['confidence']):.3f}", font=font(15), fill=INK)
+    for index, (name, score) in enumerate(view_scores(answer)):
+        top = 100 + index * 62
+        draw.text((left, top), name, font=font(13), fill=INK if name == predicted else GRID)
+        draw.text((right, top), f"{score:.3f}", font=font(13), fill=GRID, anchor="ra")
+        draw.rectangle([left, top + 22, right, top + 32], fill=(238, 241, 245))
+        filled = max(1, round((right - left) * min(max(score, 0.0), 1.0)))
+        draw.rectangle([left, top + 22, left + filled, top + 32], fill=VIEW_ACCENT)
+    return cell
+
+
+def draw_head_view_classifier(
+    frontal: Image.Image,
+    intermediate: Image.Image,
+    side: Image.Image,
+    client: global_wheat.Client,
+) -> None:
+    """The classifier's one answer shape: a single ear in, a view and its probabilities out.
+
+    Three published development rows, one per class the checkpoint knows. A view classifier has no
+    mask or box to draw, so each panel carries the image it was asked about and the distribution it
+    answered with; the page's caption names the rows.
+    """
+    panels = []
+    for image, title, row in (
+        (frontal, "gwhs-temp image 0", 0),
+        (intermediate, "gwhs-temp image 1", 1),
+        (side, "gwhs-temp image 9", 9),
+    ):
+        answer = client.predict("gwhs-head-view-cls", "gwhs-temp", row)
+        panels.append((classification_panel(image, answer), title, "ANSWER"))
+    save(figure(*panels), MODELS / "gwhs-head-view-cls.jpg")
 
 
 def box_panel(

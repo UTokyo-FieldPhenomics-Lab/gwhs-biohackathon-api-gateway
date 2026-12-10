@@ -1,6 +1,6 @@
 ---
 name: global-wheat-api
-description: Use the Global Wheat BioHackathon API for wheat image data, segmentation, detection, counting, feature extraction, and hosted image generation. Use when the user asks for a dataset row, a model prediction, a mask, a count, features, or a generated image from this API.
+description: Use the Global Wheat BioHackathon API for wheat image data, segmentation, detection, classification, counting, feature extraction, and hosted image generation. Use when the user asks for a dataset row, a model prediction, a mask, a count, features, a view label, or a generated image from this API.
 ---
 
 # Global Wheat BioHackathon API
@@ -53,6 +53,7 @@ exact match, returning every row that carries it (usually one), and not listed i
 | semantic organ masks | `gwfss-segformer-b4`, `sprout-l-gwfss`, `sprout2-semantic` |
 | instance masks (open-vocab) | `sam3.1-meta`, `wevisone-vl-4b`, `sprout2-instance` |
 | single-ear spikelet instances (structure / symptom) | `gwhs-mask2former-structure`, `gwhs-mask2former-symptom`, `yolo11x-head-structure-seg-allviews`, `yolo11x-head-structure-seg-sideviews` |
+| the view of one wheat-head crop (`side_view`, `frontal_view`, `intermediate_view`) | `gwhs-head-view-cls` |
 | wheat-head boxes in a canopy (GWHD) | `yolo11l-head-detect`, `yolo11x-head-detect`, `yolo26m-head-detect` |
 | a count from exemplar boxes | `tasselnetv4` |
 | dense features or a CLS vector | `dinov3-vitl16`, `dinov3-vith16plus` |
@@ -98,7 +99,8 @@ image's pixels, `area`, and `rle` (COCO compressed) where a mask exists. A detec
 `rle` and its `area` is the box's `w × h`; a segmenter's `area` is the mask's pixel count. A counting
 model adds
 `count` and `density` (`size` `[rows,columns]`, `values` row-major); a backbone adds `embedding` and
-`features`; a prose/picture model adds `answer` and/or `image`. A Nano Banana edit at
+`features`; a prose/picture model adds `answer` and/or `image`; a classifier adds `label`,
+`confidence` and `scores`, with `objects` empty. A Nano Banana edit at
 `aspect_ratio=auto` adds `frame` — the picture you sent, as fractions of `image.data` — and the
 clients crop to it. `resolution_used`, `computed_by` and `warnings` describe the run.
 

@@ -69,3 +69,24 @@ def test_a_capability_card_can_be_a_grid_with_role_tags(figures: ModuleType) -> 
     )
     assert grid.width == row.width
     assert grid.height > row.height
+
+
+def test_a_classification_card_draws_the_answer_in_class_order(figures: ModuleType) -> None:
+    """The card takes every bar from the answer's scores, and never invents a class."""
+    answer = {
+        "label": "intermediate_view",
+        "confidence": 0.6,
+        "scores": {"side_view": 0.3, "frontal_view": 0.1, "intermediate_view": 0.6},
+    }
+    assert figures.view_scores(answer) == [
+        ("side_view", 0.3),
+        ("frontal_view", 0.1),
+        ("intermediate_view", 0.6),
+    ]
+    assert figures.view_scores({"scores": {"side_view": 1.0}}) == [
+        ("side_view", 1.0),
+        ("frontal_view", 0.0),
+        ("intermediate_view", 0.0),
+    ]
+    card = figures.classification_panel(Image.new("RGB", (20, 20), "white"), answer)
+    assert card.size == (460, 400)
