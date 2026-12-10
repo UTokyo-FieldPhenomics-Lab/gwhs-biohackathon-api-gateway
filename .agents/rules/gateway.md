@@ -216,8 +216,10 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
 - **A stopped backend leaves the published-row chip answering.** Every model carries at least one
   example that names a row, because the cache answers it before a backend is consulted; the page says
   at the top and on the model row that the GPU is stopped, and marks an upload chip as needing it,
-  since an upload is not cached. Warm each chip's key before stopping a backend, and require
-  `cached: true` on the second call rather than assuming the first was stored.
+  since an upload is not cached. "The GPU" is the models whose config does not say `local: true` — a
+  stopped backend contributes no declaration, so the flag is the only fact that survives a restart.
+  Warm each chip's key before stopping a backend, and require `cached: true` on the second call
+  rather than assuming the first was stored.
   [The page without a GPU](../references/2026121010_play-without-a-gpu-backend.md).
 
 - **Let a family group the picker, never the request.** Two checkpoints stay two model ids; the

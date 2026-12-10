@@ -3052,6 +3052,35 @@ def test_a_family_is_published_from_the_hosts_model_list(tmp_path: Path) -> None
     assert "family" not in alone.model_dump(exclude_unset=True)
 
 
+def test_a_local_backend_is_published_and_absent_by_default(tmp_path: Path) -> None:
+    """The page has to tell a process on this host from a GPU backend behind the tunnel.
+
+    A stopped GPU backend contributes no declaration, so the directory's `machines` list empties out
+    exactly when the page needs it; the one fact that survives is configuration. `local` says a
+    process on the gateway host answers — the hosted generation family — and every entry that does
+    not say it means a remote machine, which is what every entry meant before the field existed.
+    """
+    path = tmp_path / "models.json"
+    path.write_text(
+        json.dumps(
+            {
+                "nano-banana-2": {"urls": [FIRST], "local": True},
+                "sam3.1-meta": [SECOND],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    models = load_models(path)
+    assert models["nano-banana-2"].local is True
+    assert models["sam3.1-meta"].local is False
+
+    registry = ModelRegistry(models, BACKEND_TOKEN, FakeBackends())
+    assert registry.describe("nano-banana-2").local is True
+    # Unset, not published as false: a host that declared nothing answers the body it always did.
+    assert "local" not in registry.describe("sam3.1-meta").model_dump(exclude_unset=True)
+
+
 def test_a_label_without_a_family_is_refused_rather_than_ignored(tmp_path: Path) -> None:
     """A field nothing reads is worse than a missing one: it looks like it does something.
 

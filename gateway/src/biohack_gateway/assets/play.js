@@ -1074,7 +1074,12 @@
   // holds. Said once at the top of the page, because the model row already says it for one id.
   const showGpuNotice = (models) => {
     const notice = $("gpu-notice");
-    const stopped = models.length > 0 && models.every((entry) => !entry.backends_up);
+    // A model the host runs here keeps answering when the GPU side is stopped — the hosted
+    // generation family — so the notice is about the models that are not `local`, and it is the
+    // page's only statement that survives a restart: `backends_up` is counted from the configured
+    // URLs, while a stopped backend's own declaration is gone.
+    const remote = models.filter((entry) => !entry.local);
+    const stopped = remote.length > 0 && remote.every((entry) => !entry.backends_up);
     notice.hidden = !stopped;
     notice.textContent = stopped
       ? "The GPU backend is stopped. A published-row example still answers from the gateway's cache; " +

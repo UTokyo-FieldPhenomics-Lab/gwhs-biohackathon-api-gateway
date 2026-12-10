@@ -398,6 +398,7 @@ class ModelSummary(BaseModel):
     family: str | None = None
     label: str | None = None
     order: int | None = None
+    local: bool = False
     parameters: list[ModelParameter] = field(default_factory=list)
     machines: list[ComputedBy] = field(default_factory=list)
     checked_seconds_ago: int | None = None
@@ -1274,12 +1275,18 @@ class ModelConfig:
     order : int or None
         Where it sits in its family's second dropdown, ascending, so the cheaper or older member is
         offered first.
+    local : bool
+        Where the backend runs. ``False`` — the default, and what every entry meant before this field
+        existed — is a machine reached over the network, a GPU backend behind the tunnel. ``True``
+        says a process on the gateway host answers, which is the one thing that survives the GPU side
+        being stopped, so the page can tell the two apart.
     """
 
     urls: tuple[str, ...]
     family: str | None = None
     label: str | None = None
     order: int | None = None
+    local: bool = False
 
 
 def load_models(path: Path) -> dict[str, ModelConfig]:
@@ -1305,9 +1312,13 @@ def load_models(path: Path) -> dict[str, ModelConfig]:
             "urls": ["http://<address>:12717"],
             "family": "YOLO", "label": "v26-ultralytics", "order": 1}}
 
+        {"nano-banana-2": {"urls": ["http://127.0.0.1:8010/nano-banana-2"], "local": true}}
+
     The bare list is routing only, and a model configured that way is offered as a plain id. The
     object form adds the three presentation facts the model directory publishes, so grouping lives
-    beside the machine that serves the model instead of in the page that draws the picker.
+    beside the machine that serves the model instead of in the page that draws the picker; `local`
+    says the backend is a process on this host, which is the one thing still answering when every
+    GPU backend is stopped.
 
     A file that does not parse yields **no models**, never all of them: the surface fails closed the
     same way the request gate does, because a typo in host configuration must not become a gateway
@@ -1358,12 +1369,13 @@ def _model_config(model: str, entry: Any, path: Path) -> ModelConfig | None:
     """
     urls: Any
     if isinstance(entry, list):
-        urls, family, label, order = entry, None, None, None
+        urls, family, label, order, local = entry, None, None, None, False
     elif isinstance(entry, dict):
         urls = entry.get("urls")
         family = entry.get("family")
         label = entry.get("label")
         order = entry.get("order")
+        local = entry.get("local", False)
         if not isinstance(urls, list):
             logger.error("model %r in %s needs a 'urls' list", model, path)
             return None
@@ -1388,11 +1400,15 @@ def _model_config(model: str, entry: Any, path: Path) -> ModelConfig | None:
         # fields nothing reads, which is how a configuration comes to look like it does something.
         logger.error("model %r in %s names a label or an order without a family", model, path)
         return None
+    if not isinstance(local, bool):
+        logger.error("model %r in %s has a local that is not true or false", model, path)
+        return None
     return ModelConfig(
         urls=tuple(url.rstrip("/") for url in urls),
         family=None if family is None else family.strip(),
         label=None if label is None else label.strip(),
         order=order,
+        local=local,
     )
 
 
@@ -1943,6 +1959,8 @@ class ModelRegistry:
             summary.label = config.label
         if config.order is not None:
             summary.order = config.order
+        if config.local:
+            summary.local = True
         return summary
 
     def charges_link(self, model: str) -> bool:

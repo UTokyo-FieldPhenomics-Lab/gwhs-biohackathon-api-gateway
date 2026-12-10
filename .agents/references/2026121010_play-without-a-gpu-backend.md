@@ -13,6 +13,19 @@ is looked at, so the page keeps a real answer for every model whose chip names a
 | an upload (`/predict/upload`) | `503`; uploads are not cached |
 | a generation (`/generate`) | the hosted wrapper is on the gateway host, so it still answers; a GPU-served generation would not |
 
+## Which models count as "the GPU"
+
+The banner cannot ask the directory "is every model down": the four `nano-banana` ids are served by a
+process on the gateway host and keep answering. Nor can it read the machine records for a GPU flag —
+a stopped backend contributes no declaration, so `machines` empties out exactly when the page needs
+it, and a gateway restart after the card is stopped would leave nothing to read.
+
+The fact is configuration, so it is declared there: an entry may carry `"local": true`, meaning a
+process on this host answers, and the default is a remote machine. The directory publishes it only
+when set, so a host that declares nothing answers the body it always did. The banner is about the
+models that are not `local`, and `backends_up` — counted from configured URLs by the probe — survives
+the restart that a declaration does not.
+
 ## The three places it is said
 
 - The model row: `GPU backend stopped · only cached examples answer`, instead of the older
