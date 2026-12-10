@@ -142,6 +142,12 @@ Package: `gateway/`. Shared constraints are in [`project.md`](project.md).
   nothing, so a feature encoding is the container's decision and one place to change it. One folder
   may build several checkpoints as separate model ids, each with its own declaration.
   [Feature grids](../references/2026110215_dinov3-backbones.md).
+- **A prediction may carry a class instead of geometry.** `label`, `confidence` and `scores` are
+  optional forwarded fields on the same body, with `objects` empty. The gateway relays the
+  distribution as the backend wrote it and never recomputes a softmax or renormalizes the numbers;
+  a model whose best class is under its own declared threshold answers `label: "uncertain"` rather
+  than naming a class. `confidence` is bounded to `0.0..1.0` here because a value outside it is a
+  broken backend, not a request this surface can repair.
 - **A prediction may carry prose and a picture instead of geometry.** `answer` and `image`
   (`media_type`, `width`, `height`, base64 `data`) are optional forwarded fields on the same body,
   with `objects` empty. The container owns the picture's format and its size; the gateway re-encodes

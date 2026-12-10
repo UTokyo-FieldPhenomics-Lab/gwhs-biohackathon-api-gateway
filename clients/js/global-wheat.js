@@ -236,7 +236,8 @@ class Client {
    * The answer is what the API wrote, with decoded layers added in place: each object's `mask`, a
    * counting answer's `density.grid` as an array of rows, and a backbone's `features.grid` as one
    * flat `Float32Array` of `rows * columns * dim` values. The raw `rle`, `density.values` and
-   * `features.data` stay either way.
+   * `features.data` stay either way. A classification answer keeps its `label`, `confidence` and
+   * `scores`, with `objects` the empty list every non-geometric answer carries.
    * @param {string} model The model id.
    * @param {string} dataset
    * @param {number} row The absolute row of the pinned revision; the gateway resolves the address.

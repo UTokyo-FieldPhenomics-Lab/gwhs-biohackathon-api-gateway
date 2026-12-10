@@ -167,6 +167,16 @@ __PLAY_CSS__
       <summary id="answer-summary">Answer</summary>
       <p id="answer-text"></p>
     </details>
+    <!-- A classification answer is one class and the scores it was chosen from: the label is the
+         answer itself, so it sits above the picture like a prose answer, and the distribution is a
+         compact sorted list of bars beneath it. Hidden for every model that answers another shape. -->
+    <div id="classification" hidden>
+      <p id="classification-summary">
+        <span id="classification-label"></span>
+        <span id="classification-confidence"></span>
+      </p>
+      <ul id="classification-scores"></ul>
+    </div>
     <div id="pane">
       <div id="stage">
         <canvas id="canvas"></canvas>

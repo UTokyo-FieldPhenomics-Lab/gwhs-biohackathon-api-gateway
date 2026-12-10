@@ -447,12 +447,13 @@ class Client:
             The answer as the API wrote it: ``model``, ``objects``, ``resolution_used`` and
             ``computed_by`` always, plus what this model answered with — ``count`` and ``density``
             for a counting model, ``embedding`` and ``features`` for a backbone, ``answer`` and
-            ``image`` for a model that answers in prose or pixels, ``warnings`` where it reported
-            one. ``mask`` is on every object, ``density["grid"]`` is the field shaped to its
-            ``size``, ``features["grid"]`` is the patch grid shaped to its ``size`` and
+            ``image`` for a model that answers in prose or pixels, ``label``, ``confidence`` and
+            ``scores`` for a classification model, ``warnings`` where it reported one. ``mask`` is
+            on every object, ``density["grid"]`` is the field shaped to its ``size``,
+            ``features["grid"]`` is the patch grid shaped to its ``size`` and
             ``image["picture"]`` is the picture opened and cut back to the frame of the picture it
-            edits, all when ``decode`` is true; a counting, backbone or picture answer has no
-            objects, so only the field is added.
+            edits, all when ``decode`` is true; a counting, backbone, classification or picture
+            answer has no objects, so only the field is added.
 
         Raises
         ------
@@ -567,7 +568,8 @@ class Client:
         Returns
         -------
         dict
-            The same body ``predict`` answers.
+            The same body ``predict`` answers, including a classification model's ``label``,
+            ``confidence`` and ``scores``.
 
         Raises
         ------

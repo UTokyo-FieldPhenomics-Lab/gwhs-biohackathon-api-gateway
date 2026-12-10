@@ -483,6 +483,67 @@ body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* A classification answer: the label is the answer, so it wears the ink and sits above the scores
+   that produced it. The list orders by probability, and the bar is a reading aid beside the exact
+   percentage rather than a second value — the number is what a reader compares. */
+#play #classification {
+  padding: 0.45rem 0.6rem 0.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+#play #classification-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+  margin: 0 0 0.35rem;
+}
+#play #classification-label {
+  color: var(--ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+#play #classification-confidence {
+  color: var(--muted);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+#play #classification-scores {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#play #classification-scores li {
+  display: grid;
+  grid-template-columns: minmax(5rem, 9rem) 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+#play #classification-scores .score-name {
+  overflow-wrap: anywhere;
+}
+#play #classification-scores .score-bar {
+  height: 0.45rem;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 999px;
+}
+#play #classification-scores .score-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+#play #classification-scores .score-value {
+  font-variant-numeric: tabular-nums;
+}
+#play #classification-scores .is-top {
+  color: var(--ink);
+}
 /* The caption carries the outcome, and the colour belongs to the outcome rather than to the box: it
    is the `#check` line inside that is green or red, not the bar it sits in. */
 #play figcaption #check.good { color: var(--good); }

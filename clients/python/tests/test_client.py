@@ -223,6 +223,48 @@ def test_decode_false_leaves_a_counting_answer_as_it_arrived() -> None:
     assert "grid" not in answer["density"]
 
 
+def classification_body() -> dict:
+    """Build a classification answer as the API writes one: a class, its probability, no objects.
+
+    Returns
+    -------
+    dict
+        The body, rebuilt per test because decoding would add to it in place.
+    """
+    return {
+        "model": "gwhs-head-view-cls",
+        "objects": [],
+        "label": "side_view",
+        "confidence": 0.91,
+        "scores": {"side_view": 0.91, "frontal_view": 0.06, "others": 0.03},
+        "resolution_used": 512,
+    }
+
+
+def test_a_classification_answer_keeps_its_label_and_scores() -> None:
+    """The flat fields cross the client unchanged: there is no decoder for a class answer."""
+    client, session = make([Reply(200, classification_body())])
+    answer = client.predict("gwhs-head-view-cls", "gwhs-temp", 0, min_confidence=0.35)
+    assert answer["objects"] == []
+    assert answer["label"] == "side_view"
+    assert answer["confidence"] == 0.91
+    assert answer["scores"] == {"side_view": 0.91, "frontal_view": 0.06, "others": 0.03}
+    assert session.calls[0]["params"] == {"min_confidence": 0.35}
+
+
+def test_a_classification_answer_survives_the_upload_route() -> None:
+    """The same answer shape crosses the upload path without a field being added or dropped."""
+    body = classification_body()
+    client, _ = make([Reply(200, body)])
+    answer = client.predict_file(
+        "gwhs-head-view-cls",
+        b"\x89PNG\r\n\x1a\n",
+        resize_before_submit=False,
+        min_confidence=0.2,
+    )
+    assert answer == body
+
+
 def features_body() -> dict:
     """Build a backbone answer as the API writes one: a CLS vector, a patch grid, no objects.
 

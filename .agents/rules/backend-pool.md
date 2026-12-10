@@ -42,7 +42,8 @@ repo-wide invariants are in [`project.md`](project.md) and are not repeated here
   is `sprout-l-gwfss`, `12720` is `wevisone-vl-4b`, `12721` is `sprout2-semantic`, `12722` is
   `sprout2-instance`, `12723` is `gwhs-mask2former-structure`, `12724` is `gwhs-mask2former-symptom`,
   `12725` is `yolo11x-head-detect`, `12726` is `yolo26m-head-detect`, `12727` is
-  `yolo11l-head-detect`; internal container ports remain `12711` in separate namespaces.
+  `yolo11l-head-detect`, `12728` is `gwhs-head-view-cls`; internal container ports remain `12711` in
+  separate namespaces.
 - **On a multi-card host the port is `12700 + 10 × card + model slot`, and each card is its own
   machine.** One address cannot tell two cards apart, and a name shared by four containers makes the
   gateway count four queues as one. Card 1 lands on `12711`–`12720`; card 0 on `12701`–`12710` and

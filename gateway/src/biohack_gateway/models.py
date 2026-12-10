@@ -683,6 +683,20 @@ class ModelPrediction(BaseModel):
         `score` is that model's own score for the point; what it means is the model's to declare,
         and it is not comparable across models. `None` or absent when the model places none — a
         local-count regressor answers `count` and `density` and sets neither this nor a stand-in.
+    label : str or None
+        A classification model's predicted class, such as ``"side_view"``. `None` or absent for
+        every model that answers geometry, a count, a descriptor, prose or a picture. A model whose
+        best class is below its own confidence threshold answers ``"uncertain"`` rather than
+        naming a class it does not trust; the threshold is the model's parameter, not this
+        contract's.
+    confidence : float or None
+        The predicted class's probability, in ``0.0..1.0``. It belongs with :attr:`label` and is
+        absent exactly when the label is, so a caller never pairs one answer's label with another
+        answer's number. It is the model's own score, not recomputed here.
+    scores : dict of str to float or None
+        Every class's probability, keyed by the model's own class names. The values sum to about
+        one; they are relayed as the backend wrote them and are not a second, normalized copy. A
+        body carrying this still sends ``objects: []``, so one client parses every model.
     embedding : list of float or None
         A backbone's whole-image descriptor, one number per dimension. `None` or absent when the
         model publishes none. It is not a class score and not comparable across models: two
@@ -729,6 +743,9 @@ class ModelPrediction(BaseModel):
     count: float | None = None
     density: DensityMap | None = None
     points: list[list[float]] | None = None
+    label: str | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    scores: dict[str, float] | None = None
     embedding: list[float] | None = None
     features: ImageFeatures | None = None
     answer: str | None = None

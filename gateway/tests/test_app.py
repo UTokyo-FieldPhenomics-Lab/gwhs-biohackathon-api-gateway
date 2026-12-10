@@ -484,6 +484,23 @@ def test_the_model_page_names_no_model_and_no_parameter_outside_its_presets(
     assert "/models/" in page and "/datasets/" in page  # it asks the surface instead
 
 
+def test_the_page_shows_a_classification_answer_as_a_label_and_its_scores(
+    client: TestClient,
+) -> None:
+    """A class answer has its own reading, and it does not borrow the prose or count slots.
+
+    The label is the answer and the scores are the evidence; both sit above the picture so a
+    reader sees them before the photograph, and the block is hidden for every other answer shape.
+    """
+    page = client.get(PLAY_PATH).text
+
+    assert 'id="classification"' in page
+    assert 'id="classification-label"' in page
+    assert 'id="classification-scores"' in page
+    assert "showClassification" in page
+    assert "gwhs-head-view-cls" in page
+
+
 def test_a_checkpoint_family_is_chosen_in_two_steps(client: TestClient) -> None:
     """The family names the row once; the checkpoint is the id that is actually called.
 

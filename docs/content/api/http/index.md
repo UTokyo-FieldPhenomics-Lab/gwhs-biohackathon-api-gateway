@@ -190,6 +190,25 @@ A counting model's prompt is **exemplar boxes**: `boxes`, one array of `[x, y, w
 [Geometry](#geometry-boxes-and-points) describes. Draw a few around examples of what you want counted;
 the model matches their appearance across the picture. Without them it has nothing to count.
 
+### Classification results
+
+A classifier names one class for the whole picture instead of drawing geometry. Its answer carries
+`label`, `confidence` and `scores`, and `objects` is empty:
+
+```json
+{ "model": "gwhs-head-view-cls", "resolution_used": 512,
+  "objects": [],
+  "label": "side_view",
+  "confidence": 0.91,
+  "scores": { "side_view": 0.91, "frontal_view": 0.06, "intermediate_view": 0.03 } }
+```
+
+`label` is the predicted class and `confidence` is its probability, in `0.0..1.0`. `scores` carries
+every class's probability under the model's own class names, relayed as the model wrote it. A model
+whose best class is below its own confidence threshold answers `label: "uncertain"` rather than
+naming a class it does not trust; the threshold is that model's parameter, listed by
+`GET /models/<id>`. The clients pass all three fields through unchanged.
+
 ### Backbone results
 
 A backbone has no head, so it reports no objects, no count and no points. It answers its own tokens,

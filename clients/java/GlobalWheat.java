@@ -391,8 +391,9 @@ public final class GlobalWheat {
          *     as one JSON array in one parameter, never as five repeated names
          * @return the answer as the API wrote it: {@code model}, {@code objects},
          *     {@code resolution_used} and {@code computed_by} always, plus what this model answered
-         *     with — {@code count} and {@code density} for a counting model, {@code warnings} where
-         *     it reported one. Each object's {@code mask} and a counting answer's
+         *     with — {@code count} and {@code density} for a counting model, {@code label},
+         *     {@code confidence} and {@code scores} for a classification model, {@code warnings}
+         *     where it reported one. Each object's {@code mask} and a counting answer's
          *     {@code density.grid} are added in place
          */
         public Map<String, Object> predict(

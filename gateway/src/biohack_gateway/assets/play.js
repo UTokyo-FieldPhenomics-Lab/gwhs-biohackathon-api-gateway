@@ -203,6 +203,14 @@
         {label: "one ear, 7 classes", dataset: "gwhs-temp", row: 9, params: {confidence_threshold: 0.35, imgsz: 1024}},
       ],
     },
+    // A classifier answers one class for the whole photograph rather than geometry, so no mask or
+    // box can be drawn under the eyes: they start off, and `syncEyes` leaves them out of this
+    // model's row. The chip names the same sample ear the structure heads use, which lets a reader
+    // compare a view label with the masks drawn across it.
+    "gwhs-head-view-cls": {
+      geometry: false, masks: false, classification: true,
+      examples: [{label: "one ear's view", dataset: "gwhs-temp", row: 9}],
+    },
     // The three GWHD head detectors: one class, `wheat_head`, and a box per head, so the masks layer
     // starts off — an answer with no `rle` would paint nothing under the toggle and read as a miss.
     // Geometry stays on, because the boxes are the answer. The chips name published `gwhd` rows at
@@ -1338,15 +1346,19 @@
   };
 
   // Which layers can hold something for this model. A model that answers in pixels has no objects and
-  // no mask, so its mask and geometry eyes stay out of the row — until Mask mode asks the client to
+  // no mask, so its mask and geometry eyes stay out of the row — until Decode mask asks the client to
   // read the picture back, which is the one answer of such a model that carries both. The results eye
   // stays visible either way, so a decoded overlay is one press from the picture it came from.
   const syncEyes = () => {
-    const publishesPixels = Boolean(presetFor(selectedModel()).results);
+    const preset = presetFor(selectedModel());
+    const publishesPixels = Boolean(preset.results);
+    const answersInClasses = Boolean(preset.classification);
     const decoded = Boolean(maskControls && maskControls.on);
     document.querySelector('[data-view="results"]').hidden = !publishesPixels;
-    document.querySelector('[data-view="masks"]').hidden = publishesPixels && !decoded;
-    document.querySelector('[data-view="geometry"]').hidden = publishesPixels && !decoded;
+    document.querySelector('[data-view="masks"]').hidden =
+      (publishesPixels && !decoded) || answersInClasses;
+    document.querySelector('[data-view="geometry"]').hidden =
+      (publishesPixels && !decoded) || answersInClasses;
   };
 
   // The eye buttons are the view's only controls: pressed while the layer they name is shown. Nothing
@@ -3032,6 +3044,46 @@
     return example ? "0 objects · try another example " + example : "";
   };
 
+  // A classification answer's one class and the scores it was chosen from. The label is the answer,
+  // so it is written in the ink above the distribution; the list is ordered by probability, which
+  // is what makes the runner-up visible without reading every number. `scores` is optional because a
+  // model may answer only its choice, and every other answer shape leaves this block hidden.
+  const showClassification = (answer) => {
+    const label = typeof answer.label === "string" ? answer.label.trim() : "";
+    const confidence = typeof answer.confidence === "number" ? answer.confidence : null;
+    const scores = answer.scores && typeof answer.scores === "object" ? answer.scores : null;
+    $("classification").hidden = !label && !scores;
+    $("classification-label").textContent = label;
+    $("classification-confidence").textContent =
+      confidence === null ? "" : (confidence * 100).toFixed(1) + "% confidence";
+    const list = $("classification-scores");
+    list.replaceChildren();
+    if (!scores) return;
+    const ranked = Object.entries(scores)
+      .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+      .sort((left, right) => right[1] - left[1]);
+    for (const [name, value] of ranked) {
+      const row = document.createElement("li");
+      if (name === label) row.className = "is-top";
+      const nameCell = document.createElement("span");
+      nameCell.className = "score-name";
+      nameCell.textContent = name;
+      // The bar repeats the number beside it, so it is decoration for a screen reader rather than a
+      // second value that could disagree with the text.
+      const bar = document.createElement("span");
+      bar.className = "score-bar";
+      bar.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("i");
+      fill.style.width = Math.max(0, Math.min(1, value)) * 100 + "%";
+      bar.append(fill);
+      const share = document.createElement("span");
+      share.className = "score-value";
+      share.textContent = (value * 100).toFixed(1) + "%";
+      row.append(nameCell, bar, share);
+      list.append(row);
+    }
+  };
+
   /**
    * Print the answer's body and caption, after `paint` has drawn it.
    *
@@ -3072,6 +3124,7 @@
       $("answer-summary").textContent = "text answer · " + last.text.length + " characters";
       $("answer").open = true;
     }
+    showClassification(answer);
 
     // The caption is one line beside four view buttons, so it says the one thing worth checking —
     // that the decoded mask covers exactly the area the answer declared — in as few words as it can.
@@ -3112,6 +3165,12 @@
       // The sentence is the answer and the bar above the picture already names it and its length, so
       // the caption does not say it twice. A warning is the exception: the bar holds the text, not
       // the caveat that changes how the text should be read.
+      const warning = last.warnings[0];
+      say($("check"), warning ? warning.message : "", null);
+      $("check").classList.toggle("warn", Boolean(warning));
+    } else if (last.label || last.scores) {
+      // A classification answer's label and distribution are above the picture; the caption carries
+      // only the warning that changes how they should be read, if any.
       const warning = last.warnings[0];
       say($("check"), warning ? warning.message : "", null);
       $("check").classList.toggle("warn", Boolean(warning));
@@ -3169,6 +3228,10 @@
     $("full").hidden = true;
     $("answer").hidden = true;
     $("answer-text").textContent = "";
+    $("classification").hidden = true;
+    $("classification-label").textContent = "";
+    $("classification-confidence").textContent = "";
+    $("classification-scores").replaceChildren();
     $("check").textContent = "";
     $("check").className = "";
     showMachine(null);

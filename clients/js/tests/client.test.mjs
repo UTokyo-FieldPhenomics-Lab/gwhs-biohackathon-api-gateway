@@ -97,6 +97,24 @@ test("decode false leaves a counting answer as it arrived", async () => {
   assert.equal(answer.density.grid, undefined);
 });
 
+const CLASSIFICATION = {
+  model: "gwhs-head-view-cls",
+  objects: [],
+  label: "side_view",
+  confidence: 0.91,
+  scores: {side_view: 0.91, frontal_view: 0.06, others: 0.03},
+  resolution_used: 512,
+};
+
+test("a classification answer keeps its label and scores", async () => {
+  const {client: api} = client([{status: 200, body: {...CLASSIFICATION}}]);
+  const answer = await api.predict("gwhs-head-view-cls", "gwhs-temp", 0, {min_confidence: 0.35});
+  assert.equal(answer.label, "side_view");
+  assert.equal(answer.confidence, 0.91);
+  assert.deepEqual(answer.scores, CLASSIFICATION.scores);
+  assert.deepEqual(answer.objects, []);
+});
+
 const FEATURES = {size: [2, 2], dim: 3, dtype: "float16", data: "AAAAPABAAEIARABFAEYARwBIgEgASYBJ"};
 
 test("a feature grid decodes to one flat array", () => {

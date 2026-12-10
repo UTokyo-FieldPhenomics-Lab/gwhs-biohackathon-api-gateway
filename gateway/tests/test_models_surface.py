@@ -36,6 +36,7 @@ from biohack_gateway.models import (
     RESPONSE_TIMEOUT_SECONDS,
     UNHEALTHY_SECONDS,
     ComputedBy,
+    ModelPrediction,
     ModelRegistry,
     Reply,
     _BoundedHTTPConnection,
@@ -549,6 +550,198 @@ def test_a_prose_answer_keeps_its_text(tmp_path: Path, index_dir: Path) -> None:
     assert response.status_code == 200
     assert response.json() == ANSWERED
     assert "image" not in response.json()
+
+
+# --------------------------------------------------------------------------------------------
+# A classification answer: a label instead of geometry, and the scores it was chosen from
+# --------------------------------------------------------------------------------------------
+
+CLASSIFIED_MODEL = "gwhs-head-view-cls"
+"""The model a class answer is checked over. Its declaration names `min_confidence`, which is the
+parameter these tests hold to the same validation every other declared number follows."""
+
+CLASSIFIED_DECLARATION: dict[str, Any] = {
+    "model": CLASSIFIED_MODEL,
+    "resolution": 512,
+    "max_in_flight": 1,
+    "parameters": [
+        {
+            "name": "min_confidence",
+            "type": "number",
+            "default": 0.0,
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "Below this, the answer is `uncertain`.",
+        }
+    ],
+}
+
+CLASSIFIED: dict[str, Any] = {
+    "model": CLASSIFIED_MODEL,
+    "resolution_used": 512,
+    "label": "side_view",
+    "confidence": 0.91,
+    "scores": {"side_view": 0.91, "frontal_view": 0.06, "others": 0.03},
+    "objects": [],
+}
+"""A classification answer: the class, its probability, and the whole distribution. `objects` is
+the empty list every non-geometric answer sends, so one client decodes every model."""
+
+
+def classified_client(tmp_path: Path, index_dir: Path) -> tuple[TestClient, FakeBackends]:
+    """Build a client over one backend that serves the classification model.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        The test's temporary directory.
+    index_dir : Path
+        The fixture index addresses resolve through.
+
+    Returns
+    -------
+    tuple of (TestClient, FakeBackends)
+        The client and the transport, so a test can read what was forwarded.
+    """
+    backends = FakeBackends(
+        declaration=CLASSIFIED_DECLARATION,
+        replies={FIRST: [Reply(status=200, body=json.dumps(CLASSIFIED).encode())]},
+    )
+    client = next(build_client(tmp_path, index_dir, backends, models={CLASSIFIED_MODEL: [FIRST]}))
+    return client, backends
+
+
+def test_a_classification_answer_serializes_its_label_and_scores() -> None:
+    """The flat fields round-trip, and an answer without them omits them from the wire shape."""
+    answer = ModelPrediction(
+        model=MODEL,
+        objects=[],
+        label="uncertain",
+        confidence=0.41,
+        scores={"side_view": 0.41, "frontal_view": 0.59},
+    )
+    wire = answer.model_dump(exclude_unset=True)
+
+    assert wire["label"] == "uncertain"
+    assert wire["confidence"] == 0.41
+    assert wire["scores"] == {"side_view": 0.41, "frontal_view": 0.59}
+    plain = ModelPrediction(model=MODEL, objects=[]).model_dump(exclude_unset=True)
+    assert "label" not in plain and "confidence" not in plain and "scores" not in plain
+
+
+def test_a_classification_answer_keeps_its_label_and_scores(
+    tmp_path: Path, index_dir: Path
+) -> None:
+    """The class, its probability and the distribution cross the gateway unchanged.
+
+    `min_confidence` is never read here: it is the model's declared number, and the gateway's job
+    is to refuse a value outside the declaration and forward the rest verbatim.
+    """
+    client, backends = classified_client(tmp_path, index_dir)
+
+    response = client.post(
+        f"/models/{CLASSIFIED_MODEL}/predict?min_confidence=0.35",
+        headers=KEY,
+        json={"dataset": "gwhs-temp", "row": 0},
+    )
+
+    assert response.status_code == 200
+    answered = response.json()
+    assert answered["label"] == "side_view"
+    assert answered["confidence"] == 0.91
+    assert answered["scores"] == CLASSIFIED["scores"]
+    assert answered["objects"] == []
+    assert backends.predict_calls()[0][1].endswith(
+        f"/models/{CLASSIFIED_MODEL}/predict?min_confidence=0.35"
+    )
+
+
+def test_a_classification_answer_omitting_min_confidence_uses_the_models_default(
+    tmp_path: Path, index_dir: Path
+) -> None:
+    """An omitted parameter is the model's own default: the query carries nothing for it."""
+    client, backends = classified_client(tmp_path, index_dir)
+
+    response = client.post(
+        f"/models/{CLASSIFIED_MODEL}/predict",
+        headers=KEY,
+        json={"dataset": "gwhs-temp", "row": 0},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["label"] == "side_view"
+    assert backends.predict_calls()[0][1].endswith(f"/models/{CLASSIFIED_MODEL}/predict")
+
+
+def test_a_min_confidence_outside_the_declaration_is_refused(
+    tmp_path: Path, index_dir: Path
+) -> None:
+    """The bound is the model's declaration, checked before a machine is asked."""
+    client, backends = classified_client(tmp_path, index_dir)
+
+    response = client.post(
+        f"/models/{CLASSIFIED_MODEL}/predict?min_confidence=1.5",
+        headers=KEY,
+        json={"dataset": "gwhs-temp", "row": 0},
+    )
+
+    assert response.status_code == 400
+    assert "min_confidence" in response.json()["error"]["message"]
+    assert backends.predict_calls() == []
+
+
+def test_the_upload_route_keeps_a_classification_answer(tmp_path: Path, index_dir: Path) -> None:
+    """The same answer shape crosses the upload route, with its declared parameter validated."""
+    client, backends = classified_client(tmp_path, index_dir)
+
+    response = client.post(
+        f"/models/{CLASSIFIED_MODEL}/predict/upload?min_confidence=0.2",
+        headers=KEY,
+        files={"file": ("ear.jpg", b"\xff\xd8\xff\xe0 bytes", "image/jpeg")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["label"] == "side_view"
+    assert response.json()["scores"]["side_view"] == 0.91
+    assert backends.predict_calls()[0][1].endswith(
+        f"/models/{CLASSIFIED_MODEL}/predict/upload?min_confidence=0.2"
+    )
+
+
+def test_a_classification_answer_replays_from_cache_with_its_scores(
+    tmp_path: Path, index_dir: Path
+) -> None:
+    """The cache re-serves the backend's body, so the label and every score survive a hit."""
+    store = ResultCache(tmp_path / "cache.sqlite", enabled=True)
+    backends = FakeBackends(
+        declaration=CLASSIFIED_DECLARATION,
+        replies={FIRST: [Reply(status=200, body=json.dumps(CLASSIFIED).encode())]},
+    )
+    # The generator owns the app's lifespan, and dropping it would shut the app down — and close
+    # the store — before the first request.
+    stream = build_client(
+        tmp_path, index_dir, backends, models={CLASSIFIED_MODEL: [FIRST]}, cache=store
+    )
+    client = next(stream)
+
+    first = client.post(
+        f"/models/{CLASSIFIED_MODEL}/predict",
+        headers=KEY,
+        json={"dataset": "gwhs-temp", "row": 0},
+    )
+    second = client.post(
+        f"/models/{CLASSIFIED_MODEL}/predict",
+        headers=KEY,
+        json={"dataset": "gwhs-temp", "row": 0},
+    )
+
+    assert first.status_code == 200 and second.status_code == 200
+    assert len(backends.predict_calls()) == 1, "the second call reached a machine"
+    assert second.json()["label"] == "side_view"
+    assert second.json()["confidence"] == 0.91
+    assert second.json()["scores"] == CLASSIFIED["scores"]
+    assert second.json()["cached"] is True
+    stream.close()  # type: ignore[attr-defined]  # the generator's close shuts the app down
 
 
 def test_an_edited_picture_crosses_the_gateway_intact(tmp_path: Path, index_dir: Path) -> None:

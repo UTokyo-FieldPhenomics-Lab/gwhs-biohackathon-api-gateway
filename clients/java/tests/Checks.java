@@ -118,6 +118,28 @@ public final class Checks {
                     "a field crosses shaped",
                     grid.length == 2 && grid[0].length == 3 && grid[1][2] == 18.2);
 
+            Map<String, Object> classified =
+                    client.predict(
+                            "gwhs-head-view-cls",
+                            "gwhs-temp",
+                            0,
+                            Map.of("min_confidence", 0.35));
+            Map<?, ?> scores = (Map<?, ?>) classified.get("scores");
+            check("a classification keeps its label", "side_view".equals(classified.get("label")));
+            check(
+                    "a classification keeps its confidence",
+                    ((Number) classified.get("confidence")).doubleValue() == 0.91);
+            check(
+                    "a classification keeps every score",
+                    ((Number) scores.get("side_view")).doubleValue() == 0.91
+                            && ((Number) scores.get("frontal_view")).doubleValue() == 0.06
+                            && ((Number) scores.get("others")).doubleValue() == 0.03);
+            check("a classification carries no objects", objects(classified).isEmpty());
+            String classifyCall = seen.get(seen.size() - 1);
+            check(
+                    "a classification sends its declared parameter",
+                    classifyCall.contains("min_confidence=0.35"));
+
             Map<String, Object> featured = client.predict("dinov3-vitl16", "gwfss", 4, null);
             Map<String, Object> features =
                     (Map<String, Object>) featured.get("features");
@@ -991,6 +1013,12 @@ public final class Checks {
                             "{\"model\":\"tasselnetv4\",\"objects\":[],\"count\":21.7,"
                                     + "\"density\":{\"size\":[2,3],\"values\":[0.0,1.5,0.0,2.0,0.0,18.2]},"
                                     + "\"resolution_used\":384}";
+            case "/models/gwhs-head-view-cls/predict" ->
+                    answer =
+                            "{\"model\":\"gwhs-head-view-cls\",\"objects\":[],"
+                                    + "\"label\":\"side_view\",\"confidence\":0.91,"
+                                    + "\"scores\":{\"side_view\":0.91,\"frontal_view\":0.06,"
+                                    + "\"others\":0.03},\"resolution_used\":512}";
             case "/models/dinov3-vitl16/predict" ->
                     answer =
                             "{\"model\":\"dinov3-vitl16\",\"objects\":[],"
